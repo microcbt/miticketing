@@ -41,6 +41,7 @@ class TicketStatus(str, enum.Enum):
     USED = "used"
     CANCELLED = "cancelled"
     REFUNDED = "refunded"
+    REFUND_PENDING = "refund_pending"
     EXPIRED = "expired"
 
 

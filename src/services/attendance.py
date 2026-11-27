@@ -32,6 +32,7 @@ from src.models import (
 from src.monitoring import emit
 from src.schemas.attendance import AttendanceCheckIn
 from src.services.attendance_location import location_evidence, location_guidance, record_location
+from src.services.attendance_policy import verification_qualifies
 from src.services.event import as_utc
 from src.services.impact import award_points
 from src.services.notification import audit, notify
@@ -45,7 +46,7 @@ def haversine_meters(lat1: Decimal, lon1: Decimal, lat2: Decimal, lon2: Decimal)
     return 6_371_000 * 2 * asin(sqrt(a))
 
 
-def calculate_attendance_confidence(db: Session, attendance: Attendance) -> Attendance:
+def calculate_attendance_confidence(db: Session, attendance: Attendance, *, commit: bool = True) -> Attendance:
     event = db.get(Event, attendance.event_id)
     signals = list(db.scalars(select(AttendanceVerification).where(
         AttendanceVerification.attendance_id == attendance.id
@@ -54,7 +55,8 @@ def calculate_attendance_confidence(db: Session, attendance: Attendance) -> Atte
     if organizer and not organizer.is_valid:
         attendance.status = AttendanceStatus.REJECTED
         attendance.confidence_score = Decimal(0)
-        db.commit()
+        if commit:
+            db.commit()
         return attendance
     valid = {signal.method for signal in signals if signal.is_valid}
     required = {VerificationMethod(method) for method in event.required_verification_methods}
@@ -69,23 +71,23 @@ def calculate_attendance_confidence(db: Session, attendance: Attendance) -> Atte
     # An explicit organizer approval is the configured human fallback for uncertain device GPS.
     if VerificationMethod.ORGANIZER in valid:
         attendance.status = AttendanceStatus.ORGANIZER_VERIFIED
-    elif required and not required.issubset(valid):
+    elif not verification_qualifies(required, valid):
         attendance.status = AttendanceStatus.CHECKED_IN
     elif not required and valid:
         attendance.status = next((status for method, status in precedence if method in valid), AttendanceStatus.CHECKED_IN)
-    db.commit()
+    if commit:
+        db.commit()
     return attendance
 
 
-def award_qualified_attendance(db: Session, attendance: Attendance) -> None:
+def award_qualified_attendance(db: Session, attendance: Attendance, *, commit: bool = True) -> None:
     event = db.get(Event, attendance.event_id)
     valid = {signal.method for signal in db.scalars(select(AttendanceVerification).where(
         AttendanceVerification.attendance_id == attendance.id,
         AttendanceVerification.is_valid.is_(True),
     ))}
     required = {VerificationMethod(method) for method in event.required_verification_methods}
-    organizer_override = VerificationMethod.ORGANIZER in valid
-    if attendance.status == AttendanceStatus.REJECTED or (not organizer_override and not required.issubset(valid)):
+    if attendance.status == AttendanceStatus.REJECTED or not verification_qualifies(required, valid):
         return
     if db.scalar(select(PointRule.id).where(
         PointRule.source_type == "attendance", PointRule.is_active.is_(True),
@@ -94,8 +96,8 @@ def award_qualified_attendance(db: Session, attendance: Attendance) -> None:
         award_points(db, user_id=attendance.user_id, community_id=event.community_id,
                      source_type="attendance", source_id=attendance.id,
                      idempotency_key=f"attendance:{attendance.id}:verified",
-                     reason=f"Attendance verified: {event.title}", event_id=event.id)
-    evaluate_recognition(db, attendance.user_id, event.community_id)
+                     reason=f"Attendance verified: {event.title}", event_id=event.id, commit=False)
+    evaluate_recognition(db, attendance.user_id, event.community_id, commit=commit)
 
 
 def _compensate_attendance_points(
@@ -376,6 +378,12 @@ def organizer_verify(db: Session, attendance: Attendance, organizer: User, appro
     # Owner-scoped: an Organizer of this community who neither owns the event nor holds an active
     # attendance-verifier staff assignment on it has no authority here.
     require_event_staff_authority(db, event, organizer, staff_roles=EVENT_ATTENDANCE_STAFF_ROLES)
+    # Match admission's ticket -> attendance lock order and refresh stale ORM state.
+    if attendance.ticket_id:
+        db.scalar(select(Ticket).where(Ticket.id == attendance.ticket_id).with_for_update()
+                  .execution_options(populate_existing=True))
+    attendance = db.scalar(select(Attendance).where(Attendance.id == attendance.id).with_for_update()
+                           .execution_options(populate_existing=True))
     signal = db.scalar(select(AttendanceVerification).where(
         AttendanceVerification.attendance_id == attendance.id,
         AttendanceVerification.method == VerificationMethod.ORGANIZER,
@@ -386,8 +394,13 @@ def organizer_verify(db: Session, attendance: Attendance, organizer: User, appro
         # which made organizer analytics undercount verified attendance. Both downstream
         # operations are idempotent: confidence derives from stored signals and point/recognition
         # awards use stable unique keys.
-        calculate_attendance_confidence(db, attendance)
-        award_qualified_attendance(db, attendance)
+        calculate_attendance_confidence(db, attendance, commit=False)
+        award_qualified_attendance(db, attendance, commit=False)
+        _compensate_attendance_points(db, attendance, approve=approve,
+                                     decision_key=f"repair:{signal.id}:{signal.verified_at.isoformat()}")
+        db.flush()
+        evaluate_recognition(db, attendance.user_id, event.community_id, commit=False)
+        db.commit()
         return attendance
     prior_decision = signal.is_valid if signal is not None else None
     prior_reason = signal.reason if signal is not None else None
@@ -412,8 +425,8 @@ def organizer_verify(db: Session, attendance: Attendance, organizer: User, appro
             ticket.validated_by_id = organizer.id
             ticket_was_activated = True
     attendance.flagged_for_review = False
-    db.commit()
-    calculate_attendance_confidence(db, attendance)
+    db.flush()
+    calculate_attendance_confidence(db, attendance, commit=False)
     decision = audit(db, actor_id=organizer.id, community_id=event.community_id,
           action="attendance.override", target_type="attendance", target_id=attendance.id,
           metadata={"approved": approve, "reason": reason,
@@ -421,13 +434,16 @@ def organizer_verify(db: Session, attendance: Attendance, organizer: User, appro
           commit=False)
     db.flush()
     if approve:
-        award_qualified_attendance(db, attendance)
+        award_qualified_attendance(db, attendance, commit=False)
     _compensate_attendance_points(db, attendance, approve=approve, decision_key=str(decision.id))
+    db.flush()
     if not approve:
         # Recompute recognition inputs after the attendance count and point balance changed.
         # Recognition awards remain append-only history; this prevents new awards from being
         # granted from the rejected attendance while preserving prior audited achievements.
-        evaluate_recognition(db, attendance.user_id, event.community_id)
+        evaluate_recognition(db, attendance.user_id, event.community_id, commit=False)
+    else:
+        evaluate_recognition(db, attendance.user_id, event.community_id, commit=False)
     notify(db, attendance.user_id,
            "attendance_approved" if approve else "attendance_rejected",
            "Attendance verified" if approve else "Attendance rejected",
@@ -436,11 +452,11 @@ def organizer_verify(db: Session, attendance: Attendance, organizer: User, appro
            {"event_id": str(event.id), "attendance_id": str(attendance.id), "reason": reason},
            community_id=event.community_id,
            deduplication_key=f"attendance-decision:{decision.id}", commit=False)
-    db.commit()
     if ticket_was_activated:
         audit(db, actor_id=organizer.id, community_id=event.community_id,
               action="ticket.used", target_type="ticket", target_id=attendance.ticket_id,
-              metadata={"event_id": str(event.id), "method": "organizer"})
+              metadata={"event_id": str(event.id), "method": "organizer"}, commit=False)
+    db.commit()
     return attendance
 
 

@@ -31,6 +31,7 @@ from src.models import (
     OpportunityStatus,
     Organization,
     PlatformRole,
+    PointCeiling,
     PointRule,
     Profile,
     Task,
@@ -45,7 +46,10 @@ from src.security import hash_password
 
 
 def main() -> None:
-    database = Path(os.environ["DATABASE_URL"].removeprefix("sqlite:///"))
+    expected_database = (ROOT / '.tmp-e2e.db').resolve()
+    database = Path(os.environ["DATABASE_URL"].removeprefix("sqlite:///")).resolve()
+    if not os.environ["DATABASE_URL"].startswith('sqlite:///') or database != expected_database:
+        raise RuntimeError('Browser seeding is restricted to the isolated repository .tmp-e2e.db')
     database.unlink(missing_ok=True)
     engine = create_engine(os.environ["DATABASE_URL"], connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
@@ -106,6 +110,8 @@ def main() -> None:
             TaskAssignment(task_id=task.id, assignee_id=peer.id, assigned_by_id=organizer.id),
         ])
         db.add(PointRule(community_id=community.id, source_type="task_completion", points=5, is_active=True))
+        db.add_all([PointCeiling(source_type="task_completion", maximum_points=100),
+                    PointCeiling(source_type="volunteer_activity", maximum_points=100)])
         db.add(AchievementRule(
             community_id=community.id, name="Verified task achievement", slug="verified-task-achievement",
             condition_tree={"operator": ">=", "metric": "task_count", "value": 1},

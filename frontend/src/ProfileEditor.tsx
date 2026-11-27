@@ -7,6 +7,8 @@ type Profile = {
   location?: string;
   photo_url?: string;
   visibility: 'public' | 'members' | 'private';
+  interests?: string[];
+  skills?: string[];
   impact_points?: number;
   rank?: { name: string } | null;
   badges?: { id: string; name: string }[];
@@ -19,11 +21,15 @@ export function ProfileEditor({ token }: { token: string }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [interests, setInterests] = useState('');
+  const [skills, setSkills] = useState('');
 
   useEffect(() => {
     apiJson<Profile>('profiles/me', {}, token)
       .then(data => {
         setProfile(data);
+        setInterests((data.interests || []).join(', '));
+        setSkills((data.skills || []).join(', '));
         setForm({
           display_name: data.display_name,
           bio: data.bio || '',
@@ -43,7 +49,7 @@ export function ProfileEditor({ token }: { token: string }) {
       const data = await apiJson<Profile>('profiles/me', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({...form, interests: interests.split(',').map(value=>value.trim()).filter(Boolean), skills: skills.split(',').map(value=>value.trim()).filter(Boolean)}),
       }, token);
       setProfile(data);
       setMessage('Profile saved successfully.');
@@ -153,6 +159,8 @@ export function ProfileEditor({ token }: { token: string }) {
                 <option value="private">Private — visible only to you</option>
               </select>
             </label>
+            <label><span className="label-text">Interests</span><input value={interests} maxLength={1600} onChange={event=>setInterests(event.target.value)} aria-describedby="profile-interests-help" /><small id="profile-interests-help">Separate up to 20 interests with commas, for example volunteering, technology.</small></label>
+            <label><span className="label-text">Skills</span><input value={skills} maxLength={1600} onChange={event=>setSkills(event.target.value)} aria-describedby="profile-skills-help" /><small id="profile-skills-help">Separate up to 20 skills with commas, for example mentoring, event planning.</small></label>
             <div className="form-actions">
               <button type="submit" className="accent" disabled={busy}>
                 {busy ? 'Saving…' : 'Save profile'}

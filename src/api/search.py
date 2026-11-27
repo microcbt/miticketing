@@ -15,12 +15,12 @@ from src.models import (
     MembershipRole,
     MembershipStatus,
     Profile,
-    ProfileVisibility,
     Task,
     User,
 )
 from src.services.availability import visible_content
 from src.services.event import event_discovery_filters
+from src.services.profile_visibility import active_viewer_communities, visible_profile_filter
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -39,28 +39,20 @@ def global_search(
         Community.is_active.is_(True), Community.deleted_at.is_(None),
         Community.is_public.is_(True), func.lower(Community.name).like(pattern)
     ).limit(20))
-    public_profiles = list(db.scalars(select(Profile).where(
-        Profile.visibility == ProfileVisibility.PUBLIC,
+    profiles = db.scalars(select(Profile).where(
+        visible_profile_filter(user),
         (func.lower(Profile.username).like(pattern) | func.lower(Profile.display_name).like(pattern)),
-    ).limit(20)))
-    member_profiles = list(db.scalars(
-        select(Profile).join(Membership, Membership.user_id == Profile.user_id).where(
-            Profile.visibility == ProfileVisibility.MEMBERS,
-            Membership.status == MembershipStatus.ACTIVE,
-            Membership.community_id.in_(select(Membership.community_id).where(
-                Membership.user_id == user.id, Membership.status == MembershipStatus.ACTIVE,
-            )),
-            (func.lower(Profile.username).like(pattern) | func.lower(Profile.display_name).like(pattern)),
-        ).limit(20)
-    ))
-    profiles = {profile.user_id: profile for profile in public_profiles + member_profiles}.values()
+    ).limit(20))
     organizers = db.execute(
         select(Profile, Membership.community_id)
         .join(Membership, Membership.user_id == Profile.user_id)
+        .join(Community, Community.id == Membership.community_id)
         .where(
             Membership.role.in_([MembershipRole.ORGANIZER, MembershipRole.ADMIN]),
             Membership.status == MembershipStatus.ACTIVE,
-            Profile.visibility != ProfileVisibility.PRIVATE,
+            visible_profile_filter(user),
+            Community.is_active.is_(True), Community.deleted_at.is_(None),
+            (Community.is_public.is_(True) | Community.id.in_(active_viewer_communities(user))),
             (func.lower(Profile.username).like(pattern) | func.lower(Profile.display_name).like(pattern)),
         )
         .limit(20)
@@ -71,6 +63,7 @@ def global_search(
         .where(
             Membership.user_id == user.id,
             Membership.status == MembershipStatus.ACTIVE,
+            Task.community_id.in_(active_viewer_communities(user)),
             Task.is_active.is_(True),
             visible_content(Task),
             func.lower(Task.title).like(pattern),
@@ -80,9 +73,9 @@ def global_search(
     return {
         "events": [{"id": str(item.id), "title": item.title} for item in events],
         "communities": [{"id": str(item.id), "name": item.name} for item in communities],
-        "members": [{"username": item.username, "display_name": item.display_name} for item in profiles],
+        "members": [{"id": str(item.user_id), "username": item.username, "display_name": item.display_name} for item in profiles],
         "organizers": [
-            {"username": profile.username, "display_name": profile.display_name,
+            {"id": str(profile.user_id), "username": profile.username, "display_name": profile.display_name,
              "community_id": str(community_id)}
             for profile, community_id in organizers
         ],

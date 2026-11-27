@@ -10,6 +10,7 @@ import { apiJson, ApiError, getLiveToken } from './api';
 import { EmptyState } from './AppShell';
 import { EventCover } from './EventCover';
 import { EventCoverEditor } from './EventCoverEditor';
+import { EventStaffEditor } from './EventStaffEditor';
 
 type Event = {
   id: string;
@@ -296,10 +297,11 @@ export function OrganizerEvents({ token, communityId }: { token: string; communi
   };
 
   const publish = async (event: Event) => {
+    if (event.status === 'published' && !window.confirm('Unpublish this event? It will no longer appear in discovery. Existing tickets are retained.')) return;
     setError('');
     try {
-      await apiJson<unknown>(`events/${event.id}/publish`, { method: 'POST' }, liveToken());
-      setMessage(`"${event.title}" is now published.`);
+      await apiJson<unknown>(`events/${event.id}/publish`, { method: event.status === 'published' ? 'DELETE' : 'POST' }, liveToken());
+      setMessage(`"${event.title}" is now ${event.status === 'published' ? 'unpublished' : 'published'}.`);
       await load();
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Unable to publish event');
@@ -554,6 +556,7 @@ setFormSeed({
                 {event.status === 'draft' && (
                   <button className="accent sm" onClick={() => publish(event)}>Publish</button>
                 )}
+                {event.status === 'published' && <button className="secondary sm" onClick={() => publish(event)}>Unpublish</button>}
                 <button className="secondary sm" onClick={() => { setConfigEvent(configEvent?.id === event.id ? null : event); loadTypes(event); }}>
                   {configEvent?.id === event.id ? 'Close config' : 'Configure'}
                 </button>
@@ -619,6 +622,7 @@ setFormSeed({
                   )}
                 </div>
                 <OrganizerEntitlements eventId={event.id} token={liveToken()} />
+                <EventStaffEditor eventId={event.id} communityId={event.community_id} token={liveToken()} />
               </div>
             )}
           </article>

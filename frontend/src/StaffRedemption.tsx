@@ -36,7 +36,7 @@ function credential(value: string): { code: string } | { qr_payload: string } | 
   return { qr_payload: trimmed };
 }
 
-function Validator({ eventId, token }: { eventId: string; token: string }) {
+export function Validator({ eventId, token }: { eventId: string; token: string }) {
   const [value, setValue] = useState('');
   const [useLocation, setUseLocation] = useState(false);
   const [result, setResult] = useState<ValidationResult | null>(null);

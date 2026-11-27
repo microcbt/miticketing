@@ -4,8 +4,8 @@ test('organizer verifies submitted task evidence through the browser', async ({ 
   const participant = await browser.newContext();
   const participantPage = await participant.newPage();
   await participantPage.goto('/');
-  await participantPage.getByLabel('Email').fill('e2e-peer@example.com');
-  await participantPage.getByLabel('Password').fill('e2e-password-123');
+  await participantPage.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await participantPage.getByLabel('Email').fill('e2e-peer@example.com');
+  await participantPage.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await participantPage.getByRole('button', { name: 'Sign in' }).click();
   await participantPage.getByRole('button', { name: 'Tasks', exact: true }).click();
   await participantPage.getByRole('button', { name: 'Submit evidence' }).click();
@@ -16,13 +16,13 @@ test('organizer verifies submitted task evidence through the browser', async ({ 
   const organizer = await browser.newContext();
   const organizerPage = await organizer.newPage();
 await organizerPage.goto('/');
-await organizerPage.getByLabel('Email').fill('e2e-organizer@example.com');
-await organizerPage.getByLabel('Password').fill('e2e-password-123');
+await organizerPage.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await organizerPage.getByLabel('Email').fill('e2e-organizer@example.com');
+await organizerPage.getByLabel('Password', { exact: true }).fill('e2e-password-123');
 await organizerPage.getByRole('button', { name: 'Sign in' }).click();
 
 // Switch to management workspace to access organizer navigation
 await organizerPage.getByRole('button', { name: 'Select workspace' }).first().click();
-await organizerPage.getByRole('option', { name: 'E2E Community' }).click();
+await organizerPage.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
 
 await organizerPage.getByRole('button', { name: 'Tasks' }).click();
 

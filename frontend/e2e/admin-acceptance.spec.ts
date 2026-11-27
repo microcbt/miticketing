@@ -4,8 +4,8 @@ test('administrator can adjust participant points and find audit trace', async (
   const participant = await browser.newPage();
 
   await participant.goto('/');
-  await participant.getByLabel('Email').fill('e2e-peer@example.com');
-  await participant.getByLabel('Password').fill('e2e-password-123');
+  await participant.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await participant.getByLabel('Email').fill('e2e-peer@example.com');
+  await participant.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await participant.getByRole('button', { name: 'Sign in' }).click();
 
   await participant.getByRole('button', { name: 'Achievements' }).click();
@@ -30,12 +30,12 @@ test('administrator can adjust participant points and find audit trace', async (
   const admin = await browser.newPage();
 
   await admin.goto('/');
-  await admin.getByLabel('Email').fill('e2e-admin@example.com');
-  await admin.getByLabel('Password').fill('e2e-password-123');
+  await admin.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await admin.getByLabel('Email').fill('e2e-admin@example.com');
+  await admin.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await admin.getByRole('button', { name: 'Sign in' }).click();
 
   await admin.getByRole('button', { name: 'Select workspace' }).first().click();
-  await admin.getByRole('option', { name: 'E2E Community' }).click();
+  await admin.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
 
   await admin.getByRole('button', { name: 'Impact', exact: true }).click();
   await admin.getByRole('button', { name: 'Adjustments', exact: true }).click();
@@ -85,7 +85,7 @@ test('administrator can adjust participant points and find audit trace', async (
     admin.getByText('impact.adjusted').first()
   ).toBeVisible();
 
- await admin.getByRole('button', { name: 'Details', exact: true }).first().click();
+ await admin.getByRole('button', { name: 'Show details', exact: true }).first().click();
 
 await expect(
   admin.getByText(reference!, { exact: false })

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
@@ -64,8 +65,10 @@ def create_refresh_session(db: Session, user: User) -> str:
 
 def issue_tokens(db: Session, user: User) -> TokenResponse:
     refresh_token = create_refresh_session(db, user)
+    db.flush()
+    session = db.scalar(select(AuthSession).where(AuthSession.token_hash == hash_token(refresh_token)))
     return TokenResponse(
-        access_token=create_access_token(user.id, user.role.value),
+        access_token=create_access_token(user.id, user.role.value, session_id=session.id),
         refresh_token=refresh_token,
         user=serialize_user(user),
     )
@@ -263,15 +266,36 @@ def confirm_password_reset(
     return Response(status_code=204)
 
 
+def authenticated_user(db: Session, token: str) -> User | None:
+    """All issued access tokens share the refresh session's revocation boundary."""
+    payload = decode_access_token(token)
+    try:
+        user_id = UUID(str(payload["sub"]))
+        session_id = UUID(str(payload["sid"])) if payload.get("sid") else None
+    except (KeyError, ValueError) as exc:
+        raise InvalidTokenError("Invalid access token claims") from exc
+    if session_id is None:
+        # Legacy signed fixtures are permitted only in local development/test.
+        # Deployments reject old unbound tokens; a refresh issues a bound replacement.
+        if settings.environment in {"production", "staging"}:
+            return None
+    elif db.scalar(select(AuthSession.id).where(
+        AuthSession.id == session_id, AuthSession.user_id == user_id,
+        AuthSession.revoked_at.is_(None), AuthSession.expires_at > datetime.now(UTC),
+    )) is None:
+        return None
+    user = db.scalar(select(User).options(selectinload(User.profile)).where(User.id == user_id))
+    return user if user is not None and user.is_active else None
+
+
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[Session, Depends(get_db)]
 ) -> User:
     try:
-        payload = decode_access_token(token)
+        user = authenticated_user(db, token)
     except InvalidTokenError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    user = db.scalar(select(User).options(selectinload(User.profile)).where(User.id == payload["sub"]))
-    if user is None or not user.is_active:
+    if user is None:
         raise HTTPException(status_code=401, detail="User is unavailable")
     return user
 
@@ -289,13 +313,9 @@ def get_optional_user(
     if not token:
         return None
     try:
-        payload = decode_access_token(token)
+        return authenticated_user(db, token)
     except InvalidTokenError:
         return None
-    user = db.scalar(select(User).where(User.id == payload["sub"]))
-    if user is None or not user.is_active:
-        return None
-    return user
 
 
 @router.get("/me", response_model=UserResponse)

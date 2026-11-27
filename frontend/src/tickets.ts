@@ -9,6 +9,7 @@ import type { OfflineTicket } from './offlineTickets';
 
 export type TicketState =
   | 'refunded'
+  | 'refund_pending'
   | 'cancelled'
   | 'expired'
   | 'checked_out'
@@ -21,6 +22,7 @@ export type TicketState =
 /** Every state carries a glyph as well as a colour, so state never depends on colour alone. */
 export const TICKET_STATE: Record<TicketState, { label: string; glyph: string; chip: string; help: string }> = {
   refunded: { label: 'Refunded', glyph: '↩', chip: 'chip-default', help: 'This ticket was refunded and is no longer valid for entry.' },
+  refund_pending: { label: 'Refund pending', glyph: '↩', chip: 'chip-yellow', help: 'Admission and transfers are paused while the refund is being confirmed. Check the refund status below.' },
   cancelled: { label: 'Cancelled', glyph: '✕', chip: 'chip-red', help: 'This ticket was cancelled and is no longer valid for entry.' },
   expired: { label: 'Expired', glyph: '⌛', chip: 'chip-default', help: 'This ticket expired before it was used.' },
   checked_out: { label: 'Checked out', glyph: '⇥', chip: 'chip-blue', help: 'You checked in and have since checked out of this event.' },
@@ -40,6 +42,7 @@ export const TICKET_STATE: Record<TicketState, { label: string; glyph: string; c
 export function ticketState(ticket: Pick<OfflineTicket,
   'status' | 'transfer_state' | 'checked_in_at' | 'checked_out_at' | 'used_at'>): TicketState {
   if (ticket.status === 'refunded') return 'refunded';
+  if (ticket.status === 'refund_pending') return 'refund_pending';
   if (ticket.status === 'cancelled' || ticket.transfer_state === 'cancelled') return 'cancelled';
   if (ticket.status === 'expired') return 'expired';
   if (ticket.checked_out_at) return 'checked_out';

@@ -62,7 +62,7 @@ def ticket_wallet(
     expire_pending_orders(db, user_id=current_user.id)
     from sqlalchemy import and_
 
-    from src.models import Attendance, AttendanceVerification, VerificationMethod
+    from src.models import Attendance, AttendanceVerification, Payment, PaymentStatus, VerificationMethod
     from src.services.ticket_transfer import transfer_state
 
     rows = list(db.execute(select(Ticket, Event, TicketType, Attendance)
@@ -79,6 +79,13 @@ def ticket_wallet(
                           or_(
                               Ticket.order_id.is_(None),
                               Order.status.in_([OrderStatus.CONFIRMED, OrderStatus.REFUNDED]),
+                              and_(
+                                  Order.status == OrderStatus.CANCELLED,
+                                  or_(
+                                      Order.total_amount == 0,
+                                      Order.payments.any(Payment.status == PaymentStatus.SUCCESSFUL),
+                                  ),
+                              ),
                           ),
                       )
                       .order_by(Ticket.created_at.desc())))

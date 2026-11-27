@@ -15,6 +15,7 @@ from src.models.attendance import (
 )
 from src.models.auth import AuthSession, AuthToken, AuthTokenPurpose
 from src.models.badge import Badge, BadgeAward
+from src.models.bookmark import EventBookmark
 from src.models.community import (
     Community,
     CommunityLifecycleStatus,
@@ -34,6 +35,7 @@ from src.models.contribution import (
     Activity,
     ActivityStatus,
     Contribution,
+    ContributionCycle,
     ContributionType,
     EngagementDimension,
 )
@@ -64,7 +66,7 @@ from src.models.opportunity import (
     OpportunityStatus,
 )
 from src.models.organization import Organization
-from src.models.payment import Payment, PaymentStatus
+from src.models.payment import Payment, PaymentRefund, PaymentStatus
 from src.models.personal_archive import PersonalArchive
 from src.models.preference import NotificationPreference
 from src.models.promotion import Promotion
@@ -112,11 +114,13 @@ __all__ = [
     "CommunityLifecycleStatus",
     "Contribution",
     "ContributionBand",
+    "ContributionCycle",
     "ContributionType",
     "EngagementDimension",
     "Entitlement",
     "EntitlementRedemption",
     "Event",
+    "EventBookmark",
     "EventCategory",
     "EventStaff",
     "EventStaffRole",
@@ -144,6 +148,7 @@ __all__ = [
     "OrderStatus",
     "Organization",
     "Payment",
+    "PaymentRefund",
     "PaymentStatus",
     "PeerConfirmation",
     "PeerConfirmationDecision",

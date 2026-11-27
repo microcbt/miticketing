@@ -5,12 +5,11 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.api.auth import get_current_user
+from src.api.auth import get_current_user, get_optional_user
 from src.database import get_db
 from src.models import (
     Badge,
@@ -29,8 +28,8 @@ from src.models import (
     TaskAssignmentStatus,
     User,
 )
-from src.security import decode_access_token
 from src.services.event import event_discovery_filters
+from src.services.profile_visibility import can_view_profile
 from src.services.recognition import (
     current_rank,
     next_rank,
@@ -39,20 +38,6 @@ from src.services.recognition import (
 )
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
-optional_bearer = HTTPBearer(auto_error=False)
-
-
-def get_optional_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(optional_bearer)],
-    db: Annotated[Session, Depends(get_db)],
-) -> User | None:
-    if credentials is None:
-        return None
-    try:
-        payload = decode_access_token(credentials.credentials)
-        return db.get(User, UUID(payload["sub"]))
-    except (KeyError, ValueError):
-        return None
 
 
 class ProfileUpdateInput(BaseModel):
@@ -61,6 +46,8 @@ class ProfileUpdateInput(BaseModel):
     location: str | None = Field(default=None, max_length=255)
     photo_url: str | None = Field(default=None, max_length=2048)
     visibility: ProfileVisibility | None = None
+    interests: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(default=None, max_length=20)
+    skills: list[Annotated[str, Field(min_length=1, max_length=80)]] | None = Field(default=None, max_length=20)
 
 
 @router.get("/organizers/{user_id}")
@@ -70,7 +57,7 @@ def organizer_profile(
     viewer: Annotated[User | None, Depends(get_optional_user)],
 ):
     user = db.get(User, user_id)
-    if user is None or user.profile is None or user.profile.visibility == ProfileVisibility.PRIVATE:
+    if user is None or not can_view_profile(db, user_id, viewer):
         raise HTTPException(status_code=404, detail="Organizer not found")
     # An organizer's public listing obeys the same discovery rule as every other event read, so a
     # private community's events are not anonymously reachable through this route either.
@@ -135,6 +122,8 @@ def my_profile(
             "bio": user.profile.bio,
             "location": user.profile.location,
             "photo_url": user.profile.photo_url,
+            "interests": user.profile.interests,
+            "skills": user.profile.skills,
             "impact_points": points,
             "rank": None,
             "next_rank": None,
@@ -197,11 +186,14 @@ def update_my_profile(
     user: Annotated[User, Depends(get_current_user)],
 ):
     for field, value in payload.model_dump(exclude_unset=True).items():
+        if field in {'display_name', 'visibility', 'interests', 'skills'} and value is None:
+            raise HTTPException(422, f'{field} cannot be null')
         setattr(user.profile, field, value)
     db.commit()
     return {"id": str(user.id), "username": user.profile.username,
             "display_name": user.profile.display_name, "visibility": user.profile.visibility.value,
-            "bio": user.profile.bio, "location": user.profile.location, "photo_url": user.profile.photo_url}
+            "bio": user.profile.bio, "location": user.profile.location, "photo_url": user.profile.photo_url,
+            "interests": user.profile.interests, "skills": user.profile.skills}
 
 
 @router.get("/{user_id}")
@@ -211,19 +203,10 @@ def public_profile(
     viewer: Annotated[User | None, Depends(get_optional_user)],
 ):
     user = db.get(User, user_id)
-    if user is None or user.profile.visibility == ProfileVisibility.PRIVATE:
+    if user is None or not can_view_profile(db, user_id, viewer):
         raise HTTPException(status_code=404, detail="Profile not found")
     if viewer is not None and viewer.id == user.id:
         return {"username": user.profile.username, "display_name": user.profile.display_name,
                 "bio": user.profile.bio, "photo_url": user.profile.photo_url}
-    if user.profile.visibility == ProfileVisibility.MEMBERS:
-        shared = db.scalar(select(Membership.id).where(
-            Membership.user_id == viewer.id if viewer else False,
-            Membership.community_id.in_(select(Membership.community_id).where(
-                Membership.user_id == user_id, Membership.status == MembershipStatus.ACTIVE)),
-            Membership.status == MembershipStatus.ACTIVE,
-        ))
-        if shared is None:
-            raise HTTPException(status_code=404, detail="Profile not found")
     return {"username": user.profile.username, "display_name": user.profile.display_name,
             "bio": user.profile.bio, "photo_url": user.profile.photo_url}

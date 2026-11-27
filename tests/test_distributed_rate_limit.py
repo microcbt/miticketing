@@ -11,12 +11,11 @@ def test_redis_limiter_uses_atomic_counter_and_expiry(monkeypatch):
     calls = []
 
     class FakeRedis:
-        def incr(self, key):
-            calls.append(("incr", key))
+        def eval(self, script, numkeys, key, seconds):
+            assert "INCR" in script and "EXPIRE" in script and "TTL" in script
+            assert numkeys == 1
+            calls.append(("atomic_increment_expiry", key, seconds))
             return 1
-
-        def expire(self, key, seconds):
-            calls.append(("expire", key, seconds))
 
     monkeypatch.setattr(
         "src.security_middleware.Redis.from_url",
@@ -28,8 +27,7 @@ def test_redis_limiter_uses_atomic_counter_and_expiry(monkeypatch):
         ("connect", "rediss://redis.example/0", {
             "decode_responses": True, "socket_timeout": 1, "socket_connect_timeout": 1,
         }),
-        ("incr", "tickvendor:rate:client:/health"),
-        ("expire", "tickvendor:rate:client:/health", 60),
+        ("atomic_increment_expiry", "tickvendor:rate:client:/health", 60),
     ]
 
 
@@ -37,7 +35,7 @@ def test_redis_limiter_fails_closed_when_store_is_unavailable():
     limiter = RedisRateLimiter("redis://example")
 
     class BrokenRedis:
-        def incr(self, key):
+        def eval(self, *args):
             raise ConnectionError("offline")
 
     limiter.redis = BrokenRedis()

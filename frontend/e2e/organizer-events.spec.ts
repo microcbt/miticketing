@@ -2,13 +2,13 @@ import { test, expect } from '@playwright/test';
 
 async function switchToManagement(page: any) {
   await page.getByRole('button', { name: 'Select workspace' }).first().click();
-  await page.getByRole('option', { name: 'E2E Community' }).click();
+  await page.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
 }
 
 test('organizer can open the real event-management list', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Email').fill('e2e-organizer@example.com');
-  await page.getByLabel('Password').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await page.getByLabel('Email').fill('e2e-organizer@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await switchToManagement(page);
   await page.getByRole('button', { name: 'Events' }).click();
@@ -35,8 +35,8 @@ test('organizer can open the real event-management list', async ({ page }) => {
 
 test('organizer can open attendance configuration for an owned event', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Email').fill('e2e-organizer@example.com');
-  await page.getByLabel('Password').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await page.getByLabel('Email').fill('e2e-organizer@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await switchToManagement(page);
   await page.getByRole('button', { name: 'Events' }).click();

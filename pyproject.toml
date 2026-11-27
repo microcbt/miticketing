@@ -13,6 +13,7 @@ dependencies = [
   "email-validator>=2.2,<3",
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
+  "Pillow>=12.3,<13",
   "google-auth[requests]>=2.38,<3",
   "pydantic-settings>=2.7,<3",
   "psycopg[binary]>=3.2,<4",
@@ -37,6 +38,7 @@ include = ["src*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-ra"
 
 [tool.ruff]

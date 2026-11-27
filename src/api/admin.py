@@ -1,7 +1,7 @@
 """Tenant-scoped administration configuration API."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -37,13 +37,51 @@ from src.schemas.admin import (
     RankCreateInput,
     RankUpdateInput,
 )
-from src.services.achievement import evaluate_condition
+from src.services.achievement import SCALAR_METRICS, validate_condition, validate_reward
 from src.services.governance import manage_membership
 from src.services.notification import audit
 
 router = APIRouter(prefix="/admin/communities/{community_id}", tags=["admin"])
 category_router = APIRouter(prefix="/admin/categories", tags=["admin"])
 platform_router = APIRouter(prefix="/admin/platform", tags=["admin"])
+
+
+@router.get('/definitions/{kind}/{item_id}')
+def get_definition(community_id: UUID, kind: Literal['achievement-rules', 'badges', 'milestones', 'ranks'],
+                   item_id: UUID, db: Annotated[Session, Depends(get_db)], user: Annotated[User, Depends(get_current_user)]):
+    from src.services.recognition_configuration import definition, definition_payload
+    return definition_payload(db, definition(db, community_id, user, kind, item_id), kind)
+
+
+@router.put('/definitions/{kind}/{item_id}')
+def replace_definition(community_id: UUID, kind: Literal['achievement-rules', 'badges', 'milestones', 'ranks'],
+                       item_id: UUID, payload: dict, db: Annotated[Session, Depends(get_db)],
+                       user: Annotated[User, Depends(get_current_user)]):
+    from pydantic import ValidationError
+
+    from src.services.recognition_configuration import replace_definition as replace
+    schemas = {'achievement-rules': AchievementRuleCreateInput, 'badges': BadgeCreateInput,
+               'milestones': MilestoneCreateInput, 'ranks': RankCreateInput}
+    try:
+        data = schemas[kind].model_validate(payload)
+        return replace(db, community_id, user, kind, item_id, data)
+    except ValidationError as exc:
+        raise HTTPException(422, 'Invalid recognition definition; check required fields, limits and types') from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, 'Definition slug or order conflicts with an existing definition') from exc
+
+
+@router.get('/badge-awards')
+def badge_awards(community_id: UUID, db: Annotated[Session, Depends(get_db)],
+                 user: Annotated[User, Depends(get_current_user)]):
+    from src.models import Profile
+    require_admin(db, community_id, user)
+    rows = db.execute(select(BadgeAward, Badge.name, Profile.display_name).join(Badge, Badge.id == BadgeAward.badge_id)
+        .outerjoin(Profile, Profile.user_id == BadgeAward.user_id).where(Badge.community_id == community_id)
+        .order_by(BadgeAward.awarded_at.desc()).limit(100))
+    return [{'id': str(award.id), 'badge': name, 'participant': display_name or 'Member',
+             'revoked_at': award.revoked_at, 'reason': award.revoke_reason} for award, name, display_name in rows]
 
 
 @category_router.get("")
@@ -109,6 +147,8 @@ def create_milestone(
     user: Annotated[User, Depends(get_current_user)],
 ):
     require_admin(db, community_id, user)
+    if any(requirement.metric not in SCALAR_METRICS for requirement in payload.requirements):
+        raise HTTPException(422, 'Unsupported milestone metric')
     milestone = Milestone(
         community_id=community_id,
         name=payload.name,
@@ -223,7 +263,8 @@ def create_badge(
 ):
     require_admin(db, community_id, user)
     try:
-        evaluate_condition(payload.requirements, {})
+        if payload.requirements:
+            validate_condition(payload.requirements)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     badge = Badge(community_id=community_id, **payload.model_dump())
@@ -264,10 +305,10 @@ def revoke_badge_award(
     if award.revoked_at is not None:
         raise HTTPException(status_code=409, detail="Badge award already revoked")
     award.revoked_at = datetime.now(UTC); award.revoke_reason = payload.reason
-    db.commit()
     audit(db, actor_id=user.id, community_id=community_id, action="badge.revoked",
           target_type="badge_award", target_id=award.id,
-          metadata={"reason": payload.reason, "user_id": str(award.user_id)})
+          metadata={"reason": payload.reason, "user_id": str(award.user_id)}, commit=False)
+    db.commit()
 
 
 @router.patch("/memberships/{membership_id}/role")
@@ -289,9 +330,13 @@ def create_achievement_rule(
 ):
     require_admin(db, community_id, user)
     try:
-        evaluate_condition(payload.condition_tree, {})
+        validate_condition(payload.condition_tree)
+        validate_reward(payload.reward_definition)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if payload.reward_definition.get('badge') and not db.scalar(select(Badge.id).where(
+        Badge.community_id == community_id, Badge.slug == payload.reward_definition['badge'], Badge.is_active.is_(True))):
+        raise HTTPException(422, 'Reward badge must be active and belong to this community')
     rule = AchievementRule(community_id=community_id, **payload.model_dump())
     db.add(rule)
     commit_or_conflict(db)

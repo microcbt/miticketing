@@ -109,6 +109,10 @@ class Settings(BaseSettings):
                 raise ValueError("STORAGE_BUCKET is required for S3 storage")
             if not self.distributed_rate_limit_enabled or not self.redis_url:
                 raise ValueError("Distributed Redis rate limiting is required outside development and test")
+            if self.payment_provider == 'test':
+                raise ValueError('The test payment provider is forbidden in staging and production')
+            if self.email_provider == 'memory':
+                raise ValueError('A real email delivery provider is required in staging and production')
             if self.payment_provider == "paystack" and not self.paystack_secret_key:
                 raise ValueError("PAYSTACK_SECRET_KEY is required for deployed Paystack")
             if self.email_provider == "smtp" and (not self.smtp_host or not self.smtp_from_address):

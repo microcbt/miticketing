@@ -50,4 +50,10 @@ await dispatch('fetch', {method: 'GET', url: 'https://tickvendor.test/api/v1/tic
 await new Promise(resolve => setTimeout(resolve, 0));
 assert.deepEqual(stored, ['/api/v1/events'], 'private ticket data must not be cached by the shared service-worker cache');
 
+for (const path of ['/api/v1/events', '/api/v1/events/private-event/attendance/roster', '/api/v1/events/private-event/staff']) {
+  await dispatch('fetch', {method: 'GET', url: `https://tickvendor.test${path}`, headers: new Headers({Authorization:'Bearer private-token'})});
+}
+await dispatch('fetch', {method:'GET', url:'https://tickvendor.test/api/v1/events/private-event'});
+assert.deepEqual(stored, ['/api/v1/events'], 'authenticated discovery and all private event descendants must bypass the shared cache');
+
 console.log('service-worker cache policy passed');

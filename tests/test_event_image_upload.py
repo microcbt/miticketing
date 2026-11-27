@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from src.security import create_access_token
 from tests.test_events import setup_client
+from tests.test_uploads import valid_png
 
 
 def test_event_cover_upload_validates_content_and_ownership(tmp_path, monkeypatch):
@@ -15,7 +16,7 @@ def test_event_cover_upload_validates_content_and_ownership(tmp_path, monkeypatc
                "location_type": "online", "online_url": "https://example.com"}
     headers = lambda uid: {"Authorization": f"Bearer {create_access_token(uid, 'participant')}"}
     event_id = client.post('/api/v1/events', json=payload, headers=headers(organizer_id)).json()['id']
-    png = b'\x89PNG\r\n\x1a\n' + b'content'
+    png = valid_png()
     denied = client.post(f'/api/v1/events/{event_id}/cover-image', headers=headers(outsider_id),
                          files={'upload': ('cover.png', png, 'image/png')})
     assert denied.status_code == 403
@@ -83,7 +84,7 @@ def test_s3_cover_is_stable_in_database_and_renderable_in_all_responses(tmp_path
         'location_type': 'online', 'online_url': 'https://example.com',
     }).json()['id']
     response = client.post(f'/api/v1/events/{event_id}/cover-image', headers=headers,
-                           files={'upload': ('cover.png', b'\x89PNG\r\n\x1a\ncontent', 'image/png')})
+                           files={'upload': ('cover.png', valid_png(), 'image/png')})
     assert response.status_code == 200, response.text
     url = response.json()['cover_image_url']
     assert url.startswith('https://private.example/communities/')

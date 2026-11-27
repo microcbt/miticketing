@@ -2,12 +2,21 @@
 
 import time
 from collections import defaultdict, deque
+from hashlib import sha256
 
 from fastapi import HTTPException, Request
 from redis import Redis
 from redis.exceptions import RedisError
 
 from src.config import settings
+
+INCREMENT_WITH_EXPIRY = """
+local value = redis.call('INCR', KEYS[1])
+if value == 1 or redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return value
+"""
 
 
 class RateLimiter:
@@ -18,11 +27,17 @@ class RateLimiter:
 
     def check(self, key: str) -> None:
         now = time.monotonic()
+        if len(self._requests) >= 1000:
+            for expired in [name for name, values in self._requests.items()
+                            if not values or values[-1] <= now - self.window_seconds]:
+                del self._requests[expired]
+        if key not in self._requests and len(self._requests) >= 10000:
+            raise HTTPException(429, "Too many requests", headers={"Retry-After": str(self.window_seconds)})
         bucket = self._requests[key]
         while bucket and bucket[0] <= now - self.window_seconds:
             bucket.popleft()
         if len(bucket) >= self.limit:
-            raise HTTPException(status_code=429, detail="Too many requests")
+            raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": str(self.window_seconds)})
         bucket.append(now)
 
 
@@ -37,13 +52,11 @@ class RedisRateLimiter:
     def check(self, key: str) -> None:
         bucket = f"tickvendor:rate:{key}"
         try:
-            count = self.redis.incr(bucket)
+            count = self.redis.eval(INCREMENT_WITH_EXPIRY, 1, bucket, self.window_seconds)
         except RedisError as exc:
             raise HTTPException(status_code=503, detail="Rate limiting service unavailable") from exc
-        if count == 1:
-            self.redis.expire(bucket, self.window_seconds)
         if count > self.limit:
-            raise HTTPException(status_code=429, detail="Too many requests")
+            raise HTTPException(status_code=429, detail="Too many requests", headers={"Retry-After": str(self.window_seconds)})
 
 
 class LoginAttemptLimiter:
@@ -70,8 +83,36 @@ class LoginAttemptLimiter:
         self._failures.pop(key, None)
 
 
+class RedisLoginAttemptLimiter(RedisRateLimiter):
+    """Shared failed-login budget without storing email addresses in Redis keys."""
+
+    def _key(self, key: str) -> str:
+        return "tickvendor:login:" + sha256(key.encode()).hexdigest()
+
+    def check(self, key: str) -> None:
+        try:
+            failures = int(self.redis.get(self._key(key)) or 0)
+        except RedisError as exc:
+            raise HTTPException(503, "Rate limiting service unavailable") from exc
+        if failures >= self.limit:
+            raise HTTPException(429, "Too many failed login attempts", headers={"Retry-After": str(self.window_seconds)})
+
+    def record_failure(self, key: str) -> None:
+        try:
+            self.redis.eval(INCREMENT_WITH_EXPIRY, 1, self._key(key), self.window_seconds)
+        except RedisError as exc:
+            raise HTTPException(503, "Rate limiting service unavailable") from exc
+
+    def record_success(self, key: str) -> None:
+        try:
+            self.redis.delete(self._key(key))
+        except RedisError as exc:
+            raise HTTPException(503, "Rate limiting service unavailable") from exc
+
+
 rate_limiter = RedisRateLimiter(settings.redis_url) if settings.distributed_rate_limit_enabled and settings.redis_url else RateLimiter()
-login_attempt_limiter = LoginAttemptLimiter()
+login_attempt_limiter = (RedisLoginAttemptLimiter(settings.redis_url, limit=5, window_seconds=900)
+                        if settings.distributed_rate_limit_enabled and settings.redis_url else LoginAttemptLimiter())
 auth_rate_limiter = (RedisRateLimiter(settings.redis_url, limit=10, window_seconds=60)
                      if settings.distributed_rate_limit_enabled and settings.redis_url
                      else RateLimiter(limit=10, window_seconds=60))
@@ -84,4 +125,7 @@ def auth_rate_limit(request: Request) -> None:
 
 def request_key(request: Request) -> str:
     host = request.client.host if request.client else "unknown"
-    return f"{host}:{request.url.path}"
+    # Group resource identifiers into one budget; arbitrary ids must not allocate
+    # unlimited buckets or bypass the event/ticket route family's request limit.
+    family = "/".join(request.url.path.strip("/").split("/")[:3])
+    return f"{host}:{family}"

@@ -38,6 +38,7 @@ CAPACITY_HOLDING_TICKET_STATUSES = {
     TicketStatus.PAID,
     TicketStatus.ACTIVE,
     TicketStatus.USED,
+    TicketStatus.REFUND_PENDING,
 }
 
 # A free ticket type is not being sold, so one buyer has nothing legitimate to gain by sweeping the
@@ -422,14 +423,7 @@ def validate_ticket(db: Session, event_id: UUID, qr_token: str, staff: User) -> 
 def cancel_ticket(db: Session, ticket: Ticket, user: User) -> Ticket:
     if ticket.attendee_id != user.id and user.role != PlatformRole.SUPER_ADMIN:
         raise HTTPException(status_code=403, detail="Ticket ownership required")
-    if ticket.status not in {TicketStatus.RESERVED, TicketStatus.PENDING_PAYMENT, TicketStatus.ACTIVE}:
-        raise HTTPException(status_code=409, detail="Ticket cannot be cancelled")
-    ticket.status = TicketStatus.CANCELLED
-    db.commit()
-    event = db.get(Event, ticket.event_id)
-    audit(db, actor_id=user.id, community_id=event.community_id, action="ticket.cancelled",
-          target_type="ticket", target_id=ticket.id)
-    return ticket
+    return cancel_single_ticket(db, ticket, user)
 
 
 def _recompute_order_status(db: Session, order: Order) -> None:
@@ -446,7 +440,18 @@ def _recompute_order_status(db: Session, order: Order) -> None:
 
 def cancel_single_ticket(db: Session, ticket: Ticket, user: User) -> Ticket:
     """Cancel one ticket of a multi-ticket order without touching its siblings."""
-    ticket = db.scalar(select(Ticket).where(Ticket.id == ticket.id).with_for_update())
+    order = None
+    if ticket.order_id:
+        # Match payment finalization/refunds before recomputing the order state.
+        db.scalars(select(Payment).where(Payment.order_id == ticket.order_id)
+                   .order_by(Payment.id).with_for_update()).all()
+        order = db.scalar(select(Order).where(Order.id == ticket.order_id)
+                          .with_for_update().execution_options(populate_existing=True))
+        db.scalars(select(Ticket).where(Ticket.order_id == ticket.order_id)
+                   .order_by(Ticket.id).with_for_update()
+                   .execution_options(populate_existing=True)).all()
+    ticket = db.scalar(select(Ticket).where(Ticket.id == ticket.id).with_for_update()
+                       .execution_options(populate_existing=True))
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     event = db.get(Event, ticket.event_id)
@@ -459,7 +464,6 @@ def cancel_single_ticket(db: Session, ticket: Ticket, user: User) -> Ticket:
     if ticket.status not in {TicketStatus.RESERVED, TicketStatus.PENDING_PAYMENT, TicketStatus.ACTIVE}:
         raise HTTPException(status_code=409, detail="Ticket cannot be cancelled")
     ticket.status = TicketStatus.CANCELLED
-    order = db.get(Order, ticket.order_id) if ticket.order_id else None
     if order is not None:
         _recompute_order_status(db, order)
     audit(db, actor_id=user.id, community_id=event.community_id if event else None,
@@ -472,100 +476,25 @@ def cancel_single_ticket(db: Session, ticket: Ticket, user: User) -> Ticket:
 def refund_single_ticket(
     db: Session, ticket: Ticket, user: User, provider: PaymentProvider
 ) -> tuple[Ticket, bool]:
-    """Refund one ticket of a multi-ticket order; sibling tickets are unaffected.
-
-    Returns ``(ticket, completed)``. ``completed`` is False while the provider reports a
-    pending refund; the ticket stays valid until the provider settles.
-    """
-    ticket = db.scalar(select(Ticket).where(Ticket.id == ticket.id).with_for_update())
-    if ticket is None:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-    if ticket.attendee_id != user.id and user.role != PlatformRole.SUPER_ADMIN:
-        raise HTTPException(status_code=403, detail="Ticket ownership required")
-    if ticket.status == TicketStatus.REFUNDED:
-        raise HTTPException(status_code=409, detail="This ticket is already refunded")
-    if ticket.status not in {TicketStatus.ACTIVE, TicketStatus.PENDING_PAYMENT, TicketStatus.RESERVED}:
-        raise HTTPException(status_code=409, detail="Ticket cannot be refunded")
-    if ticket.used_at is not None:
-        raise HTTPException(status_code=409, detail="A checked-in ticket cannot be refunded automatically")
-    order = db.get(Order, ticket.order_id) if ticket.order_id else None
-    event = db.get(Event, ticket.event_id)
-    payment = None
-    if ticket.order_id is not None:
-        payment = db.scalar(select(Payment).where(
-            Payment.order_id == ticket.order_id, Payment.status == PaymentStatus.SUCCESSFUL,
-        ))
-    if payment is not None:
-        metadata = dict(payment.provider_metadata or {})
-        refunds = dict(metadata.get("ticket_refunds") or {})
-        key = str(ticket.id)
-        if key not in refunds:
-            try:
-                result = provider.refund(payment.provider_reference, ticket_type_price(db, ticket))
-            except Exception as exc:
-                emit("payment_refund_failure", provider=payment.provider,
-                     payment_id=str(payment.id), error_type=type(exc).__name__)
-                payment.failure_reason = f"Refund initiation failed: {type(exc).__name__}"
-                db.commit()
-                raise HTTPException(status_code=502, detail="Payment provider refund failed") from exc
-            refunds[key] = {
-                "reference": str(result.get("reference", payment.provider_reference)),
-                "status": str(result.get("status", "pending")),
-            }
-            metadata["ticket_refunds"] = refunds
-            metadata["refund_status"] = refunds[key]["status"]
-            payment.provider_metadata = metadata
-        if refunds.get(key, {}).get("status") != "success":
-            db.commit()
-            return ticket, False
-    ticket.status = TicketStatus.REFUNDED
-    if order is not None:
-        _recompute_order_status(db, order)
-    audit(db, actor_id=user.id, community_id=event.community_id if event else None,
-          action="ticket.refunded", target_type="ticket", target_id=ticket.id,
-          metadata={"order_id": str(order.id) if order else None}, commit=False)
-    db.commit()
-    return ticket, True
+    """Refund a single original-price allocation through the durable intent service."""
+    from src.services.refund import request_refund
+    if ticket.order_id is None:
+        raise HTTPException(409, 'Original purchase is required for a refund')
+    intent, _order, _tickets = request_refund(db, ticket.order_id, user, provider, ticket_id=ticket.id)
+    db.refresh(ticket)
+    return ticket, intent is None or intent.status == 'processed'
 
 
 def ticket_type_price(db: Session, ticket: Ticket):
-    ticket_type = db.get(TicketType, ticket.ticket_type_id)
-    return ticket_type.price if ticket_type else 0
+    from src.services.refund import purchased_unit_amount
+    order = db.get(Order, ticket.order_id) if ticket.order_id else None
+    if order is None:
+        raise HTTPException(409, 'Original purchase amount is unavailable')
+    tickets = list(db.scalars(select(Ticket).where(Ticket.order_id == order.id)))
+    return purchased_unit_amount(order, tickets)
 
 
 def refund_order(db: Session, order: Order, user: User, provider: PaymentProvider) -> Order:
-    if order.user_id != user.id and user.role != PlatformRole.SUPER_ADMIN:
-        raise HTTPException(status_code=403, detail="Order ownership required")
-    if order.status not in {OrderStatus.CONFIRMED, OrderStatus.PENDING}:
-        raise HTTPException(status_code=409, detail="Order cannot be refunded")
-    payment = db.scalar(select(Payment).where(
-        Payment.order_id == order.id, Payment.status == PaymentStatus.SUCCESSFUL,
-    ))
-    if payment is not None:
-        metadata = dict(payment.provider_metadata or {})
-        if not metadata.get("refund_reference"):
-            try:
-                result = provider.refund(payment.provider_reference, payment.amount)
-            except Exception as exc:
-                emit("payment_refund_failure", provider=payment.provider,
-                     payment_id=str(payment.id), error_type=type(exc).__name__)
-                payment.failure_reason = f"Refund initiation failed: {type(exc).__name__}"
-                db.commit()
-                raise HTTPException(status_code=502, detail="Payment provider refund failed") from exc
-            metadata["refund_reference"] = str(result.get("reference", payment.provider_reference))
-            metadata["refund_status"] = str(result.get("status", "pending"))
-            payment.provider_metadata = metadata
-        if metadata.get("refund_status") != "success":
-            db.commit()
-            return order
-        payment.status = PaymentStatus.REFUNDED
-        payment.refunded_at = datetime.now(UTC)
-    order.status = OrderStatus.REFUNDED
-    for ticket in db.scalars(select(Ticket).where(Ticket.order_id == order.id)):
-        if ticket.status != TicketStatus.USED:
-            ticket.status = TicketStatus.REFUNDED
-    db.commit()
-    event = db.get(Event, order.event_id)
-    audit(db, actor_id=user.id, community_id=event.community_id, action="order.refunded",
-          target_type="order", target_id=order.id)
-    return order
+    from src.services.refund import request_refund
+    _intent, updated, _tickets = request_refund(db, order.id, user, provider)
+    return updated

@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 
 test('real participant can acquire a free ticket and retain its QR wallet', async ({ page, browser }) => {
   await page.goto('/');
-  await page.getByLabel('Email').fill('e2e-participant@example.com');
-  await page.getByLabel('Password').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await page.getByLabel('Email').fill('e2e-participant@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'E2E Community Meetup' }).first()).toBeVisible();
@@ -68,12 +68,12 @@ await expect(
   const organizer = await browser.newContext();
   const organizerPage = await organizer.newPage();
   await organizerPage.goto('/');
-  await organizerPage.getByLabel('Email').fill('e2e-organizer@example.com');
-  await organizerPage.getByLabel('Password').fill('e2e-password-123');
+  await organizerPage.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await organizerPage.getByLabel('Email').fill('e2e-organizer@example.com');
+  await organizerPage.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await organizerPage.getByRole('button', { name: 'Sign in' }).click();
   // Switch to management workspace
   await organizerPage.getByRole('button', { name: 'Select workspace' }).first().click();
-  await organizerPage.getByRole('option', { name: 'E2E Community' }).click();
+  await organizerPage.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
 await organizerPage.getByRole('button', { name: 'Tasks', exact: true }).click();
 
 await expect(
@@ -97,7 +97,7 @@ await organizerPage.getByRole('button', { name: 'Verify' }).click();
   await organizerPage.reload();
   // Re-switch to management workspace after reload
   await organizerPage.getByRole('button', { name: 'Select workspace' }).first().click();
-  await organizerPage.getByRole('option', { name: 'E2E Community' }).click();
+  await organizerPage.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
   await organizerPage.getByRole('button', { name: 'Tasks', exact: true }).click();
   await expect(
   organizerPage.getByText('Queue is clear', { exact: true })
@@ -127,8 +127,8 @@ await expect(
 
 test('participant attendance failure is rendered without duplicate check-in', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Email').fill('e2e-participant@example.com');
-  await page.getByLabel('Password').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await page.getByLabel('Email').fill('e2e-participant@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await page.getByRole('button', { name: 'View event' }).click();
@@ -147,8 +147,8 @@ test('participant attendance failure is rendered without duplicate check-in', as
 
 test('participant can load and submit peer confirmation', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Email').fill('e2e-participant@example.com');
-  await page.getByLabel('Password').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Sign in / Create account', exact: true }).click(); await page.getByLabel('Email').fill('e2e-participant@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('e2e-password-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Discover', exact: true }).click();
   await page.getByRole('button', { name: 'View event' }).click();

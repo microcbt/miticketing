@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, lazy, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { fetchWithRetry } from './fetchWithRetry';
-import { API_BASE, ApiError, apiJson, addAuthListener, persistSession, clearSession, getLiveToken, type SessionData } from './api';
+import { API_BASE, ApiError, apiJson, addAuthListener, persistSession, endSession, getLiveToken, getLiveUserId, type SessionData } from './api';
 const Notifications = lazy(() => import('./Notifications').then(m => ({ default: m.Notifications })));
 const Communities = lazy(() => import('./Communities').then(m => ({ default: m.Communities })));
 const OrganizerDashboard = lazy(() => import('./OrganizerDashboard').then(m => ({ default: m.OrganizerDashboard })));
@@ -28,6 +28,8 @@ const ProfileEditor = lazy(() => import('./ProfileEditor').then(m => ({ default:
 const PaymentReturn = lazy(() => import('./PaymentReturn').then(m => ({ default: m.PaymentReturn })));
 const TicketDetail = lazy(() => import('./TicketDetail').then(m => ({ default: m.TicketDetail })));
 const StaffRedemption = lazy(() => import('./StaffRedemption').then(m => ({ default: m.StaffRedemption })));
+const DelegatedEvents = lazy(() => import('./DelegatedEvents').then(m => ({ default: m.DelegatedEvents })));
+const Engagement = lazy(() => import('./Engagement').then(m => ({ default: m.Engagement })));
 const ClaimTicket = lazy(() => import('./ClaimTicket').then(m => ({ default: m.ClaimTicket })));
 import { cacheTicketWallet, clearCachedTicketWallet, loadCachedTicketWallet, type OfflineTicket } from './offlineTickets';
 import './designTokens.css';
@@ -46,6 +48,7 @@ import { GoogleButton, GoogleReturn, PasswordRecovery } from './AuthRecovery';
 import { useRevealFocus } from './RevealFocus';
 import { archiveItem, usePersonalArchive } from './PersonalHistory';
 import { TICKET_STATE, ticketState } from './tickets';
+import { DiscoveryTools, SaveEvent } from './DiscoveryTools';
 
 interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 type EventItem = { id: string; title: string; description: string; category: string; cover_image_url?: string | null; starts_at: string; ends_at?: string; venue?: { name: string; city?: string } | null };
@@ -407,6 +410,7 @@ function EventsView({
   events, loading, error, query, setQuery, selected, setSelected,
   types, typesError, purchase, purchaseError, purchasingTypeId, acquire, onRetry, offset, setOffset,
   issued, onOpenTicket, canBuy, onSignIn, onReleaseReservation, releaseStatus,
+  filters, setFilters, onOpenEvent, onNavigate,
 }: {
   events: EventItem[]; loading: boolean; error: string; query: string;
   setQuery: (q: string) => void; selected: EventItem | null;
@@ -421,6 +425,8 @@ function EventsView({
   onSignIn: () => void;
   onReleaseReservation: (orderId: string) => void;
   releaseStatus: string;
+  filters: string; setFilters: (value: string) => void;
+  onOpenEvent: (id: string) => void; onNavigate: (kind: string, id: string) => void;
 }) {
   if (selected) {
     return (
@@ -442,6 +448,7 @@ function EventsView({
               <h2 style={{ fontSize: '1.1rem', marginBottom: '.75rem' }}>About this event</h2>
               <p className="event-story">{selected.description}</p>
               <EventSupport />
+              <SaveEvent eventId={selected.id} />
               <SponsoredPlacement surface="event-detail" />
             </div>
             <div className="panel">
@@ -551,6 +558,13 @@ function EventsView({
         </div>
       </div>
 
+      <form className="panel" onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget); const params = new URLSearchParams(); for (const [key, value] of values) if (value) params.set(key, String(value)); setFilters(params.toString()); }}>
+        <div className="form-grid"><label>City<input name="city" maxLength={120} /></label><label>Category<input name="category" maxLength={80} placeholder="e.g. technology" /></label>
+          <label>Price<select name="price"><option value="">All prices</option><option value="free">Free</option><option value="paid">Paid</option></select></label>
+          <label>Sort<select name="sort"><option value="soonest">Soonest first</option><option value="latest">Latest first</option></select></label></div>
+        <div className="form-actions"><button className="secondary">Apply filters</button><button type="reset" className="secondary" onClick={() => setFilters('')} disabled={!filters}>Reset filters</button></div>
+      </form>
+      <DiscoveryTools onOpen={onOpenEvent} onNavigate={onNavigate} />
       {loading && <p role="status" className="text-muted">Loading events…</p>}
       {error && (
         <p role="alert" className="error">
@@ -763,7 +777,13 @@ function App() {
   // Subscribe to auth state changes (token refresh, sign-out) so React state
   // stays in sync with the canonical session in sessionStorage.
   useEffect(() => {
-    return addAuthListener(updated => setSession(updated));
+    return addAuthListener(updated => {
+      setSession(updated);
+      if (!updated) {
+        setTickets([]); setIssued([]); setOpenTicketId(''); setSelectedEvent(null);
+        void clearCachedTicketWallet().catch(() => {});
+      }
+    });
   }, []);
   const [paymentReturn] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -776,6 +796,7 @@ function App() {
   const [tickets, setTickets] = useState<OfflineTicket[]>([]);
   const [query, setQuery] = useState('');
   const [eventOffset, setEventOffset] = useState(0);
+  const [eventFilters, setEventFilters] = useState('');
   const [eventsError, setEventsError] = useState('');
   const [eventsLoading, setEventsLoading] = useState(false);
   const [view, setView] = useState<
@@ -849,9 +870,8 @@ function App() {
   useEffect(() => {
     if (!session) return;
     const token = getLiveToken() ?? session.access_token;
-    fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(r => { if (!r.ok) throw Error('expired'); })
-      .catch(() => clearSession());
+    // Transient network errors must not destroy a valid offline session.
+    void apiJson('auth/me', {}, token).catch(() => {});
   }, []);
 
   // Load managed communities — include admin AND organizer roles per spec.
@@ -879,28 +899,38 @@ function App() {
     setEventsLoading(true); setEventsError('');
     const token = getLiveToken() ?? session?.access_token;
     fetchWithRetry(
-      `${API}/events?search=${encodeURIComponent(query)}&limit=20&offset=${eventOffset}`,
+      `${API}/events?search=${encodeURIComponent(query)}&limit=20&offset=${eventOffset}&${eventFilters}`,
       token ? { headers: { Authorization: `Bearer ${token}` } } : {},
     )
       .then(r => { if (!r.ok) throw Error('Unable to load events'); return r.json(); })
       .then(setEvents)
       .catch((e: Error) => setEventsError(e.message))
       .finally(() => setEventsLoading(false));
-  }, [session?.access_token, query, eventOffset]);
+  }, [session?.access_token, query, eventOffset, eventFilters]);
 
   useEffect(() => { loadEvents(); }, [loadEvents]);
 
   const loadWallet = useCallback(async () => {
+    const userId = session?.user.id;
+    if (!userId) return [];
     const data = await apiJson<OfflineTicket[]>('tickets/me', {}, getLiveToken() ?? session?.access_token);
+    if (getLiveUserId() !== userId) return [];
     setTickets(data);
-    await cacheTicketWallet(data);
+    await cacheTicketWallet(userId, data);
     return data;
   }, [session?.access_token]);
 
   // Load ticket wallet — uses apiJson for refresh-on-401.
   useEffect(() => {
     if (!session) return;
-    loadWallet().catch(async () => setTickets(await loadCachedTicketWallet()));
+    const userId = session.user.id;
+    let current = true;
+    loadWallet().catch(async cause => {
+      if (!(cause instanceof ApiError) || cause.kind !== 'network') return;
+      const cached = await loadCachedTicketWallet(userId);
+      if (current && getLiveUserId() === userId) setTickets(cached);
+    });
+    return () => { current = false; };
   }, [session?.access_token]);
 
   // Load ticket types for selected event — uses apiJson for refresh-on-401. Public inventory is
@@ -949,6 +979,9 @@ function App() {
       <PublicShell onSignIn={() => setShowAuth(true)}>
         <EventsView
           events={events} loading={eventsLoading} error={eventsError}
+          filters={eventFilters} setFilters={value => { setEventFilters(value); setEventOffset(0); }}
+          onOpenEvent={id => apiJson<EventItem>(`events/${id}`).then(setSelectedEvent).catch(cause => setEventsError(cause.message))}
+          onNavigate={() => setShowAuth(true)}
           query={query} setQuery={value => { setQuery(value); setEventOffset(0); }} offset={eventOffset} setOffset={setEventOffset}
           selected={selectedEvent} setSelected={setSelectedEvent}
           types={types} typesError={typesError}
@@ -983,13 +1016,14 @@ function App() {
   // the state that pointed at one person's ticket has to be dropped here or the next sign-in
   // would open a ticket that may belong to someone else.
   const logout = async () => {
-    clearSession();
+    const revocation = endSession();
     setOpenTicketId('');
     setIssued([]);
     setSelectedEvent(null);
     setShowAuth(false);
     setView('home');
-    await clearCachedTicketWallet();
+    try { await revocation; }
+    catch { setEventsError('Signed out on this device, but server sign-out could not be confirmed. Please reconnect and sign in, then sign out again.'); }
   };
   const install = async () => { if (installPrompt) { await installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null); } };
 
@@ -1117,10 +1151,13 @@ function App() {
     >
       <Suspense key={`${workspace}:${selectedCommunityId}`} fallback={<PageLoader />}>
         <main id="main">
-          {view === 'home' && <HomeDashboard token={session.access_token} onDiscover={() => navigateTo('events')} onTasks={() => navigateTo('tasks')} onTickets={() => navigateTo('tickets')} />}
+          {view === 'home' && <><HomeDashboard token={session.access_token} onDiscover={() => navigateTo('events')} onTasks={() => navigateTo('tasks')} onTickets={() => navigateTo('tickets')} /><DelegatedEvents token={session.access_token} /><Engagement token={session.access_token} /></>}
           {view === 'events' && (
             <EventsView
               events={events} loading={eventsLoading} error={eventsError}
+              filters={eventFilters} setFilters={value => { setEventFilters(value); setEventOffset(0); }}
+              onOpenEvent={id => apiJson<EventItem>(`events/${id}`, {}, session.access_token).then(setSelectedEvent).catch(cause => setEventsError(cause.message))}
+              onNavigate={(kind, id) => { if (kind === 'tasks') { setPromotedTaskId(id); navigateTo('tasks'); } else navigateTo('communities'); }}
               query={query} setQuery={value => { setQuery(value); setEventOffset(0); }} offset={eventOffset} setOffset={setEventOffset}
               selected={selectedEvent} setSelected={setSelectedEvent}
               types={types} typesError={typesError}
@@ -1151,7 +1188,7 @@ function App() {
           {view === 'profile' && <ProfileEditor token={session.access_token} />}
           {view === 'communities' && <Communities isSuperAdmin={isSuperAdmin} isEmailVerified={session.user.is_email_verified} token={session.access_token} />}
           {view === 'notifications' && <Notifications token={session.access_token} />}
-          {view === 'organizer-dashboard' && <OrganizerDashboard token={session.access_token} />}
+          {view === 'organizer-dashboard' && <><OrganizerDashboard token={session.access_token} /><Engagement token={session.access_token} communityId={selectedCommunityId} review superAdmin={isSuperAdmin} /></>}
           {view === 'organizer-events' && <OrganizerEvents token={session.access_token} communityId={selectedCommunityId} />}
           {view === 'organizer-opportunities' && communityAdmin && <OrganizerOpportunities token={session.access_token} communityId={selectedCommunityId} />}
           {view === 'organizer-tasks' && <OrganizerTaskQueue token={session.access_token} communityId={selectedCommunityId} />}
@@ -1162,7 +1199,7 @@ function App() {
           {/* Governance surfaces are gated on the selected community's membership role as well as
               the workspace, so switching to an Organizer community cannot leave an Admin page mounted. */}
           {view === 'admin-rules' && workspace === 'management' && communityAdmin && <AdminPointRules token={session.access_token} communityId={selectedCommunityId} />}
-          {view === 'admin-bands' && workspace === 'management' && communityAdmin && <AdminContributionBands token={session.access_token} communityId={selectedCommunityId} />}
+          {view === 'admin-bands' && workspace === 'management' && communityAdmin && <><AdminContributionBands token={session.access_token} communityId={selectedCommunityId} /><Engagement token={session.access_token} communityId={selectedCommunityId} review superAdmin={isSuperAdmin} /></>}
           {view === 'admin-leaderboards' && workspace === 'management' && communityAdmin && <AdminLeaderboards token={session.access_token} communityId={selectedCommunityId} />}
           {view === 'admin-adjustments' && workspace === 'management' && communityAdmin && <AdminImpactAdjustment token={session.access_token} communityId={selectedCommunityId} />}
           {view === 'admin-recognition' && workspace === 'management' && communityAdmin && <AdminRecognition token={session.access_token} communityId={selectedCommunityId} />}

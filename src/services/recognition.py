@@ -1,6 +1,6 @@
 """Recognition qualification and idempotent automatic award engine."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -33,7 +33,9 @@ from src.models import (
     TaskAssignmentStatus,
     VerificationMethod,
 )
-from src.services.achievement import evaluate_condition
+from src.monitoring import emit
+from src.services.achievement import evaluate_condition, validate_condition, validate_reward
+from src.services.attendance_policy import verification_qualifies
 from src.services.impact import award_points
 from src.services.notification import audit, notify
 
@@ -49,7 +51,7 @@ def longest_consecutive_days(values) -> int:
     return longest
 
 
-def qualified_attendance_count(db: Session, user_id, community_id=None) -> int:
+def qualified_attendance_event_ids(db: Session, user_id, community_id=None) -> list[str]:
     """Count attendances whose configured required verification methods are satisfied."""
     query = select(Attendance, Event).join(Event, Event.id == Attendance.event_id).where(
         Attendance.user_id == user_id,
@@ -59,31 +61,65 @@ def qualified_attendance_count(db: Session, user_id, community_id=None) -> int:
         query = query.where(Event.community_id == community_id)
     rows = list(db.execute(query))
     if not rows:
-        return 0
+        return []
     attendance_ids = [attendance.id for attendance, _event in rows]
     valid_by_attendance: dict[object, set[VerificationMethod]] = {}
+    rejected = set()
     for signal in db.scalars(select(AttendanceVerification).where(
         AttendanceVerification.attendance_id.in_(attendance_ids),
-        AttendanceVerification.is_valid.is_(True),
     )):
-        valid_by_attendance.setdefault(signal.attendance_id, set()).add(signal.method)
-    return sum(
-        1
+        if signal.is_valid:
+            valid_by_attendance.setdefault(signal.attendance_id, set()).add(signal.method)
+        elif signal.method == VerificationMethod.ORGANIZER:
+            rejected.add(signal.attendance_id)
+    return [
+        str(event.id)
         for attendance, event in rows
-        if {VerificationMethod(method) for method in event.required_verification_methods}.issubset(
-            valid_by_attendance.get(attendance.id, set())
-        )
-    )
+        if verification_qualifies(event.required_verification_methods,
+                                  valid_by_attendance.get(attendance.id, set()),
+                                  organizer_rejected=attendance.id in rejected)
+    ]
 
 
-def user_metrics(db: Session, user_id, community_id) -> dict[str, int]:
-    attendance_count = qualified_attendance_count(db, user_id, community_id)
+def qualified_attendance_count(db: Session, user_id, community_id=None) -> int:
+    return len(qualified_attendance_event_ids(db, user_id, community_id))
+
+
+def configured_condition_matches(condition, metrics, *, definition_id) -> bool:
+    try:
+        validate_condition(condition)
+        return evaluate_condition(condition, metrics)
+    except (ValueError, TypeError):
+        # Historical invalid definitions cannot interrupt attendance or award points.
+        emit('recognition_rule_invalid', definition_id=str(definition_id))
+        return False
+
+
+def user_metrics(db: Session, user_id, community_id) -> dict:
+    attendance_events = qualified_attendance_event_ids(db, user_id, community_id)
+    attendance_count = len(attendance_events)
     activity_dates = db.scalars(select(Activity.occurred_at).where(
         Activity.user_id == user_id,
         Activity.community_id == community_id,
         Activity.status == ActivityStatus.VERIFIED,
     )).all()
+    weeks = {value.date() - timedelta(days=value.weekday()) for value in activity_dates}
+    current_week = datetime.now(UTC).date()
+    current_week -= timedelta(days=current_week.weekday())
+    weekly_activity = []
+    if weeks:
+        week = min(weeks)
+        while week <= current_week:
+            weekly_activity.append(week in weeks)
+            week += timedelta(days=7)
     return {
+        'attendance_events': attendance_events,
+        'weekly_activity': weekly_activity,
+        'contribution_amounts_ngn': list(db.scalars(select(Contribution.amount).where(
+            Contribution.contributor_id == user_id, Contribution.community_id == community_id,
+            Contribution.status == ActivityStatus.VERIFIED, Contribution.currency == 'NGN',
+            Contribution.amount.is_not(None),
+        ))),
         "impact_points": db.scalar(select(func.coalesce(func.sum(ImpactTransaction.points), 0)).where(
             ImpactTransaction.user_id == user_id, ImpactTransaction.community_id == community_id,
             ImpactTransaction.status == ImpactTransactionStatus.POSTED,
@@ -190,7 +226,7 @@ def next_rank(db: Session, user_id, community_id) -> Rank | None:
     return None
 
 
-def evaluate_rank_progression(db: Session, user_id, community_id) -> Rank | None:
+def evaluate_rank_progression(db: Session, user_id, community_id, *, commit: bool = True) -> Rank | None:
     rank = current_rank(db, user_id, community_id)
     if rank is None:
         return None
@@ -213,7 +249,8 @@ def evaluate_rank_progression(db: Session, user_id, community_id) -> Rank | None
     notify(db, user_id, "rank_achieved", "New rank achieved", f"You reached {rank.name}.",
            {"rank_id": str(rank.id)}, community_id=community_id,
            deduplication_key=f"rank:{rank.id}:user:{user_id}", commit=False)
-    db.commit()
+    if commit:
+        db.commit()
     return rank
 
 
@@ -235,6 +272,7 @@ def award_badge(db: Session, badge: Badge, user_id, idempotency_key: str, *, com
         awarded_at=datetime.now(UTC),
     )
     db.add(award)
+    db.flush()
     if commit:
         db.commit()
     audit(db, actor_id=None, community_id=badge.community_id, action="badge.awarded",
@@ -243,7 +281,7 @@ def award_badge(db: Session, badge: Badge, user_id, idempotency_key: str, *, com
     return award
 
 
-def award_milestone(db: Session, milestone: Milestone, user_id) -> MilestoneAward:
+def award_milestone(db: Session, milestone: Milestone, user_id, *, commit: bool = True) -> MilestoneAward:
     idempotency_key = f"milestone:{milestone.id}:user:{user_id}"
     existing = db.scalar(select(MilestoneAward).where(
         MilestoneAward.idempotency_key == idempotency_key
@@ -257,16 +295,18 @@ def award_milestone(db: Session, milestone: Milestone, user_id) -> MilestoneAwar
         awarded_at=datetime.now(UTC),
     )
     db.add(award)
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
     return award
 
 
-def evaluate_achievement_rules(db: Session, user_id, community_id, metrics: dict) -> int:
+def evaluate_achievement_rules(db: Session, user_id, community_id, metrics: dict, *, commit: bool = True) -> int:
     awarded = 0
     for rule in db.scalars(select(AchievementRule).where(
         AchievementRule.community_id == community_id, AchievementRule.is_active.is_(True),
     )):
-        if not evaluate_condition(rule.condition_tree, metrics):
+        if not configured_condition_matches(rule.condition_tree, metrics, definition_id=rule.id):
             continue
         existing = db.scalar(select(AchievementAward.id).where(
             AchievementAward.rule_id == rule.id, AchievementAward.user_id == user_id,
@@ -274,8 +314,18 @@ def evaluate_achievement_rules(db: Session, user_id, community_id, metrics: dict
         if existing:
             continue
         definition = rule.reward_definition
-        if not isinstance(definition, dict):
-            raise TypeError("Achievement reward definition must be an object")
+        try:
+            validate_reward(definition)
+        except ValueError:
+            emit('invalid_recognition_reward', definition_id=str(rule.id))
+            continue
+        badge = None
+        if definition.get('badge'):
+            badge = db.scalar(select(Badge).where(Badge.community_id == community_id,
+                Badge.slug == definition['badge'], Badge.is_active.is_(True)))
+            if badge is None:
+                emit('invalid_recognition_reward', definition_id=str(rule.id))
+                continue
         award = AchievementAward(rule_id=rule.id, user_id=user_id, community_id=community_id,
                                  awarded_at=datetime.now(UTC))
         db.add(award); db.flush()
@@ -284,11 +334,7 @@ def evaluate_achievement_rules(db: Session, user_id, community_id, metrics: dict
                          source_id=rule.id, idempotency_key=f"achievement:{rule.id}:user:{user_id}:points",
                          reason=f"Achievement reward: {rule.name}", points_override=int(definition["impact_points"]),
                          commit=False)
-        if definition.get("badge"):
-            badge = db.scalar(select(Badge).where(Badge.community_id == community_id,
-                                                  Badge.slug == definition["badge"], Badge.is_active.is_(True)))
-            if badge is None:
-                raise ValueError("Achievement reward badge not found")
+        if badge is not None:
             award_badge(db, badge, user_id, f"achievement:{rule.id}:user:{user_id}:badge", commit=False)
         audit(db, actor_id=None, community_id=community_id, action="achievement.rewarded",
               target_type="achievement_award", target_id=award.id,
@@ -297,11 +343,12 @@ def evaluate_achievement_rules(db: Session, user_id, community_id, metrics: dict
                {"rule_id": str(rule.id)}, community_id=community_id,
                deduplication_key=f"achievement:{rule.id}:user:{user_id}", commit=False)
         awarded += 1
-    db.commit()
+    if commit:
+        db.commit()
     return awarded
 
 
-def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
+def evaluate_recognition(db: Session, user_id, community_id, *, commit: bool = True) -> dict[str, int]:
     """Evaluate configured milestones and badges without duplicate awards."""
     milestones_awarded = 0
     badges_awarded = 0
@@ -313,7 +360,7 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
         ))
         if already_awarded:
             continue
-        award_milestone(db, milestone, user_id)
+        award_milestone(db, milestone, user_id, commit=False)
         milestones_awarded += 1
         if milestone.reward_points:
             award_points(
@@ -325,6 +372,7 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
                 idempotency_key=f"milestone-reward:{milestone.id}:user:{user_id}",
                 reason=f"Milestone achieved: {milestone.name}",
                 points_override=milestone.reward_points,
+                commit=False,
             )
         notify(
             db,
@@ -334,6 +382,7 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
             f"Congratulations! You reached {milestone.name}.",
             {"milestone_id": str(milestone.id)},
             community_id=community_id,
+            commit=False,
         )
 
     metrics = user_metrics(db, user_id, community_id)
@@ -347,9 +396,9 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
         ))
         if already_awarded or not badge.requirements:
             continue
-        if not evaluate_condition(badge.requirements, metrics):
+        if not configured_condition_matches(badge.requirements, metrics, definition_id=badge.id):
             continue
-        award_badge(db, badge, user_id, f"badge:{badge.id}:user:{user_id}")
+        award_badge(db, badge, user_id, f"badge:{badge.id}:user:{user_id}", commit=False)
         badges_awarded += 1
         if badge.reward_points:
             award_points(
@@ -361,6 +410,7 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
                 idempotency_key=f"badge-reward:{badge.id}:user:{user_id}",
                 reason=f"Badge earned: {badge.name}",
                 points_override=badge.reward_points,
+                commit=False,
             )
         notify(
             db,
@@ -370,10 +420,13 @@ def evaluate_recognition(db: Session, user_id, community_id) -> dict[str, int]:
             f"You earned the {badge.name} badge.",
             {"badge_id": str(badge.id)},
             community_id=community_id,
+            commit=False,
         )
 
-    achievement_rules_awarded = evaluate_achievement_rules(db, user_id, community_id, user_metrics(db, user_id, community_id))
-    evaluate_rank_progression(db, user_id, community_id)
+    achievement_rules_awarded = evaluate_achievement_rules(db, user_id, community_id, user_metrics(db, user_id, community_id), commit=False)
+    evaluate_rank_progression(db, user_id, community_id, commit=False)
+    if commit:
+        db.commit()
     return {
         "milestones_awarded": milestones_awarded,
         "badges_awarded": badges_awarded,

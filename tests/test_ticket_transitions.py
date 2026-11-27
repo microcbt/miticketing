@@ -39,6 +39,7 @@ def test_ticket_cancel_and_refund_transitions(tmp_path):
 
 def test_provider_refund_pending_does_not_claim_local_success(tmp_path):
     class PendingProvider(TestPaymentProvider):
+        name = 'paystack'
         def refund(self, provider_reference, amount):
             return {"status": "pending", "reference": "refund-1"}
 

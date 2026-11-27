@@ -33,7 +33,7 @@ assert.match(picker, /instance\.on\('click'/);
 assert.match(ticket, /My Space → Attendance/);
 assert.match(ticket, /pending_review/);
 assert.match(operations, /organizer-review/);
-assert.match(operations, />Verify</);
+assert.match(operations, /item\.attendance_status === 'rejected' \? 'Reconsider and verify' : 'Verify'/);
 assert.match(operations, />Reject</);
 assert.match(api, /body\?\.error\?\.message/);
 

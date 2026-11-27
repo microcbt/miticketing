@@ -2,6 +2,7 @@ import { useRevealFocus } from './RevealFocus';
 import { useEffect, useRef, useState } from 'react';
 import { apiJson, getLiveToken } from './api';
 import './management.css';
+import { RecognitionMaintenance } from './RecognitionMaintenance';
 import { serializeRequirements, validateRequirements, type Condition } from './recognitionForm';
 
 const sections = ['achievement-rules', 'badges', 'milestones', 'ranks'] as const;
@@ -122,5 +123,6 @@ export function AdminRecognition({ token, communityId }: { token: string; commun
       <div className="form-actions"><button className="accent" disabled={busy}>{busy ? 'Saving…' : 'Save definition'}</button><button type="button" className="secondary" disabled={busy} onClick={close}>Cancel</button></div>
     </form>}
     {loading ? <p role="status">Loading definitions…</p> : <div className="definition-list">{items.length ? items.map(item => <article className="definition-card" key={item.id}><div><h3>{item.name}</h3><span className="chip">{item.is_active === false ? 'Inactive' : 'Active'}</span>{item.minimum_points !== undefined && <p>{item.minimum_points.toLocaleString()} minimum Impact Points</p>}<details><summary>Identifier</summary><code>{item.slug}</code></details></div><div className="form-actions">{section === 'ranks' && <button className="secondary" disabled={busy || editor} onClick={() => open(item)}>Edit</button>}{(section === 'ranks' || section === 'achievement-rules') && <button className="secondary" disabled={busy} onClick={() => void toggle(item)}>{item.is_active === false ? 'Enable' : 'Disable'}</button>}</div></article>) : <p className="empty">No {titles[section].toLowerCase()} yet. Create a definition to get started.</p>}</div>}
+    {communityId && <RecognitionMaintenance token={liveToken()} communityId={communityId} kind={section} items={items} onChanged={() => apiJson<Definition[]>(endpoint, {}, liveToken()).then(setItems).catch(cause => setError(cause.message))} />}
   </section>;
 }

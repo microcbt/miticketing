@@ -29,6 +29,7 @@ def test_verified_service_activity_awards_configured_points(tmp_path):
         db.flush()
         db.add_all(
             [
+                Membership(community_id=community.id, user_id=member.id, role=MembershipRole.MEMBER),
                 Membership(
                     community_id=community.id,
                     user_id=organizer.id,

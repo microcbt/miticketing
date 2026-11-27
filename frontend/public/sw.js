@@ -1,7 +1,6 @@
-const CACHE = 'tickvendor-shell-v6';
+const CACHE = 'tickvendor-shell-v7';
 const CACHE_PREFIX = 'tickvendor-shell-';
 const LEGACY_CACHE_PREFIX = 'tickeven-shell-';
-const SAFE_API = ['/api/v1/events'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -41,13 +40,15 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (event.request.headers?.has('Authorization')) return;
 
-  const safeApi = SAFE_API.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`));
-  if (safeApi) {
+  // Only anonymous discovery lists are public, never arbitrary event descendants.
+  if (url.pathname === '/api/v1/events' || url.pathname === '/api/v1/events/categories') {
     event.respondWith(networkFirst(event.request));
     return;
   }
 
+  // Other API responses are never shared-cache data.
   // Never intercept authenticated or mutating API traffic. In particular, an application route
   // must not turn a relative API request into the static site's index.html with a misleading 200.
   if (url.pathname.startsWith('/api/')) return;

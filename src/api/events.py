@@ -154,6 +154,62 @@ def list_nearby_events(
             for event, distance in nearby_events(db, latitude, longitude, radius_km, limit, viewer)]
 
 
+@router.get('/bookmarks/mine')
+def saved_events(db: Annotated[Session, Depends(get_db)],
+                 user: Annotated[User, Depends(get_current_user)], offset: int = Query(0, ge=0)):
+    from src.models import EventBookmark
+    rows = db.scalars(select(Event).join(EventBookmark, EventBookmark.event_id == Event.id)
+        .where(EventBookmark.user_id == user.id, *event_discovery_filters(user))
+        .order_by(EventBookmark.created_at.desc(), Event.id).offset(offset).limit(100))
+    return [{'id': str(item.id), 'title': item.title, 'starts_at': item.starts_at} for item in rows]
+
+
+@router.put('/{event_id}/bookmark', status_code=204)
+def bookmark_event(event_id: UUID, db: Annotated[Session, Depends(get_db)],
+                   user: Annotated[User, Depends(get_current_user)]):
+    from src.services.bookmark import save_event
+    save_event(db, user, event_id, True)
+    return Response(status_code=204)
+
+
+@router.get('/{event_id}/bookmark')
+def bookmark_status(event_id: UUID, db: Annotated[Session, Depends(get_db)],
+                    user: Annotated[User, Depends(get_current_user)]):
+    from src.models import EventBookmark
+    return {'saved': db.scalar(select(EventBookmark.id).where(EventBookmark.user_id == user.id,
+        EventBookmark.event_id == event_id)) is not None}
+
+
+@router.delete('/{event_id}/bookmark', status_code=204)
+def remove_bookmark(event_id: UUID, db: Annotated[Session, Depends(get_db)],
+                    user: Annotated[User, Depends(get_current_user)]):
+    from src.services.bookmark import save_event
+    save_event(db, user, event_id, False)
+    return Response(status_code=204)
+
+
+@router.get("/staff/mine")
+def my_staff_events(db: Annotated[Session, Depends(get_db)],
+                    user: Annotated[User, Depends(get_current_user)]):
+    from src.models import (
+        Community,
+        CommunityLifecycleStatus,
+        EventStaff,
+        Membership,
+        MembershipStatus,
+    )
+    rows = db.execute(select(Event, EventStaff.role).join(EventStaff, EventStaff.event_id == Event.id)
+        .join(Community, Community.id == Event.community_id)
+        .join(Membership, (Membership.community_id == Event.community_id) & (Membership.user_id == user.id))
+        .where(EventStaff.user_id == user.id, EventStaff.is_active.is_(True),
+               Membership.status == MembershipStatus.ACTIVE, Event.deleted_at.is_(None),
+               Event.is_suspended.is_(False), Community.is_active.is_(True), Community.deleted_at.is_(None),
+               Community.lifecycle_status == CommunityLifecycleStatus.ACTIVE)
+        .order_by(Event.starts_at.desc()).limit(100))
+    return [{'id': str(event.id), 'title': event.title, 'community_id': str(event.community_id),
+             'role': role.value} for event, role in rows]
+
+
 @router.get("", response_model=list[EventResponse])
 def list_events(
     db: Annotated[Session, Depends(get_db)],

@@ -1,0 +1,23 @@
+.venue-map {
+  height: 360px;
+  border-radius: var(--tv-radius-md);
+  overflow: hidden;
+  margin-bottom: 1rem;
+  isolation: isolate;
+  z-index: 0;
+}
+.venue-map-pin span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  background: #0f766e;
+  border: 4px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 6px #0008;
+}
+.venue-map .leaflet-control-zoom a {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+}

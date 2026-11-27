@@ -1,11 +1,68 @@
 """Safe, extensible achievement condition-tree evaluator."""
 
 from collections.abc import Callable, Sequence
+from math import isfinite
 from typing import Any
 
 SUPPORTED_COMPARISONS = {">=", "<=", "="}
 SUPPORTED_AGGREGATES = {"Count", "Sum", "Streak", "Unique event count"}
 CUSTOM_AGGREGATES: dict[str, Callable[[Sequence[Any]], int | float]] = {}
+SCALAR_METRICS = {'impact_points', 'attendance_count', 'event_participation', 'task_count',
+                  'contribution_count', 'service_activities', 'leadership_activities',
+                  'peer_confirmations', 'consecutive_activities'}
+SEQUENCE_METRICS = {
+    'attendance_events': {'Count', 'Unique event count'},
+    'contribution_amounts_ngn': {'Count', 'Sum'},
+    'weekly_activity': {'Count', 'Streak'},
+}
+
+
+def validate_reward(definition: dict) -> None:
+    """Rewards are bounded points and/or a same-community badge, never executable data."""
+    if not isinstance(definition, dict) or set(definition) - {'impact_points', 'badge'}:
+        raise ValueError('Reward must contain only impact_points and/or badge')
+    points = definition.get('impact_points', 0)
+    if isinstance(points, bool) or not isinstance(points, int) or not 0 <= points <= 100000:
+        raise ValueError('Reward points must be an integer between 0 and 100000')
+    badge = definition.get('badge')
+    if badge is not None and (not isinstance(badge, str) or not badge or len(badge) > 100):
+        raise ValueError('Reward badge must be a configured badge slug')
+
+
+def validate_condition(node: dict[str, Any]) -> None:
+    """Validate every branch against real metrics, without evaluation short-circuits."""
+    remaining = 200
+
+    def visit(value, depth):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0 or depth > 10 or not isinstance(value, dict):
+            raise ValueError('Invalid or excessively complex recognition condition')
+        operator = value.get('operator')
+        if not isinstance(operator, str):
+            raise ValueError('A condition operator is required')  # noqa: TRY004 -- API validation contract
+        if operator in {'AND', 'OR'}:
+            children = value.get('conditions')
+            if not isinstance(children, list) or not 1 <= len(children) <= 20:
+                raise ValueError('Logical conditions require 1–20 child conditions')
+            for child in children:
+                visit(child, depth + 1)
+            return
+        metric = value.get('metric')
+        if not isinstance(metric, str):
+            raise ValueError('A condition metric is required')  # noqa: TRY004 -- API validation contract
+        threshold = value.get('value')
+        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not isfinite(threshold) or threshold < 0:
+            raise ValueError('Condition values must be finite non-negative numbers')
+        if operator in SUPPORTED_COMPARISONS:
+            if metric not in SCALAR_METRICS:
+                raise ValueError('Comparison requires a supported numeric metric')
+        elif operator not in SEQUENCE_METRICS.get(metric, set()):
+            raise ValueError('Aggregate operator does not support this metric')
+        elif value.get('comparison', '>=') not in SUPPORTED_COMPARISONS:
+            raise ValueError('Unsupported aggregate comparison')
+
+    visit(node, 0)
 
 
 def register_aggregate(

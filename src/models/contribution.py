@@ -5,7 +5,19 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.database import Base
@@ -37,7 +49,9 @@ class ContributionType(str, enum.Enum):
 
 class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "activities"
-    __table_args__ = (Index("ix_activities_community_dimension", "community_id", "dimension"),)
+    __table_args__ = (Index("ix_activities_community_dimension", "community_id", "dimension"),
+                     UniqueConstraint('user_id', 'submission_key', name='uq_activity_submission'))
+    submission_key: Mapped[Any | None] = mapped_column(GUID())
 
     community_id: Mapped[Any] = mapped_column(
         GUID(), ForeignKey("communities.id", ondelete="CASCADE"), nullable=False
@@ -67,9 +81,22 @@ class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class ContributionCycle(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = 'contribution_cycles'
+    __table_args__ = (CheckConstraint('points_cap >= 0', name='ck_contribution_cycle_cap'),)
+    community_id: Mapped[Any] = mapped_column(GUID(), ForeignKey('communities.id', ondelete='RESTRICT'), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    points_cap: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 class Contribution(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "contributions"
-    __table_args__ = (Index("ix_contributions_community_status", "community_id", "status"),)
+    __table_args__ = (Index("ix_contributions_community_status", "community_id", "status"),
+                     UniqueConstraint('contributor_id', 'submission_key', name='uq_contribution_submission'))
+    submission_key: Mapped[Any | None] = mapped_column(GUID())
+
+    cycle_id: Mapped[Any | None] = mapped_column(GUID(), ForeignKey('contribution_cycles.id', ondelete='RESTRICT'), index=True)
 
     community_id: Mapped[Any] = mapped_column(
         GUID(), ForeignKey("communities.id", ondelete="CASCADE"), nullable=False

@@ -1,10 +1,19 @@
 """In-app notification and append-only audit helpers."""
 
 from datetime import UTC, datetime
+from hashlib import sha256
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from src.models import AuditLog, Notification, NotificationPreference, NotificationRule, User
+from src.models import (
+    AuditLog,
+    Notification,
+    NotificationPreference,
+    NotificationRule,
+    ScheduledNotification,
+    User,
+)
 from src.notifications.email import EmailSender, get_email_sender
 from src.notifications.push import PushSender, get_push_sender
 
@@ -43,6 +52,20 @@ def notify(
         item = Notification(user_id=user_id, notification_type=notification_type, title=title,
                             message=message, payload=payload or {}, deduplication_key=deduplication_key)
         db.add(item)
+    if not commit and (email_enabled or push_enabled):
+        # Persist external work in the SAME transaction as the business decision.
+        # A rollback therefore cannot send a success notification to a provider.
+        for channel, enabled in [('email', email_enabled), ('push', push_enabled)]:
+            if not enabled:
+                continue
+            key = f"channel:{channel}:{sha256(str(deduplication_key or uuid4()).encode()).hexdigest()}"
+            if not db.query(ScheduledNotification.id).filter_by(idempotency_key=key).first():
+                db.add(ScheduledNotification(user_id=user_id, community_id=community_id,
+                    notification_type=notification_type, title=title, message=message,
+                    payload={'_external_channel': channel, 'content': payload or {},
+                             'community_id': str(community_id) if community_id else None},
+                    idempotency_key=key, scheduled_at=datetime.now(UTC)))
+        return item
     if email_enabled:
         user = db.get(User, user_id)
         if user is not None:

@@ -29,6 +29,7 @@ def test_verified_contribution_uses_configurable_band(tmp_path):
         contributor = User(email="contributor@example.com", password_hash="hash")
         db.add(contributor); db.flush()
         db.add_all([
+            Membership(community_id=community.id, user_id=contributor.id, role=MembershipRole.MEMBER),
             Membership(community_id=community.id, user_id=organizer.id, role=MembershipRole.ORGANIZER),
             ContributionBand(
                 currency="NGN",

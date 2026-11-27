@@ -12,6 +12,7 @@ def deployed_settings(**overrides):
         "storage_provider": "s3", "storage_bucket": "private-media",
         "distributed_rate_limit_enabled": True, "redis_url": "rediss://redis/0",
         "payment_provider": "paystack", "paystack_secret_key": "sk_test_value",
+        "email_provider": "smtp", "smtp_host": "smtp.example.com", "smtp_from_address": "hello@example.com",
     }
     values.update(overrides)
     return Settings(**values)
@@ -26,6 +27,8 @@ def test_staging_configuration_accepts_required_production_adapters():
     {"storage_provider": "local"},
     {"redis_url": None},
     {"frontend_url": "http://staging.example"},
+    {"payment_provider": "test"},
+    {"email_provider": "memory"},
 ])
 def test_staging_configuration_rejects_local_or_insecure_fallbacks(overrides):
     with pytest.raises(ValueError):

@@ -12,7 +12,8 @@ const DATABASE='tickvendor-private-offline';
 const STORE='ticket-wallet';
 // Version the encrypted snapshot so clients cannot revive reservation artifacts
 // cached before the wallet's admission-history filtering was corrected.
-const RECORD='current-wallet-v2';
+const RECORD='wallet-v3:';
+let walletGeneration = 0;
 
 export async function encryptTickets(tickets:OfflineTicket[],key:CryptoKey,cryptoProvider:CryptoProvider=crypto):Promise<EncryptedTickets>{
   const iv=cryptoProvider.getRandomValues(new Uint8Array(12));
@@ -30,23 +31,28 @@ function openDatabase():Promise<IDBDatabase>{return new Promise((resolve,reject)
 function complete(transaction:IDBTransaction):Promise<void>{return new Promise((resolve,reject)=>{transaction.oncomplete=()=>resolve();transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error)})}
 function readRecord<T>(database:IDBDatabase,key:string):Promise<T|undefined>{return new Promise((resolve,reject)=>{const request=database.transaction(STORE).objectStore(STORE).get(key);request.onsuccess=()=>resolve(request.result as T|undefined);request.onerror=()=>reject(request.error)})}
 
-export async function cacheTicketWallet(tickets:OfflineTicket[]):Promise<void>{
+export async function cacheTicketWallet(userId:string,tickets:OfflineTicket[]):Promise<void>{
+  if(!userId) return;
+  const generation = walletGeneration;
   const database=await openDatabase();
   try{
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
     const payload=await encryptTickets(tickets,key);
+    if(generation !== walletGeneration) return;
     const transaction=database.transaction(STORE,'readwrite');
     const store=transaction.objectStore(STORE);
-    store.put(key,'key');store.put(payload,RECORD);
+    store.delete('key');store.delete('current-wallet-v2');
+    store.put(key,`key:${userId}`);store.put(payload,RECORD+userId);
     await complete(transaction);
   }finally{database.close()}
 }
 
-export async function loadCachedTicketWallet():Promise<OfflineTicket[]>{
+export async function loadCachedTicketWallet(userId:string):Promise<OfflineTicket[]>{
+  if(!userId) return [];
   const database=await openDatabase();
   try{
-    const key=await readRecord<CryptoKey>(database,'key');
-    const payload=await readRecord<EncryptedTickets>(database,RECORD);
+    const key=await readRecord<CryptoKey>(database,`key:${userId}`);
+    const payload=await readRecord<EncryptedTickets>(database,RECORD+userId);
     if(!key||!payload)return[];
     return await decryptTickets(payload,key);
   }catch{return[]}
@@ -54,6 +60,7 @@ export async function loadCachedTicketWallet():Promise<OfflineTicket[]>{
 }
 
 export async function clearCachedTicketWallet():Promise<void>{
+  walletGeneration++;
   const database=await openDatabase();
   try{const transaction=database.transaction(STORE,'readwrite');transaction.objectStore(STORE).clear();await complete(transaction)}finally{database.close()}
 }

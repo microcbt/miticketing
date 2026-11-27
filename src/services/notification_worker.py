@@ -61,7 +61,7 @@ def process_scheduled_notifications(db: Session, sender: ScheduledSender, *, now
             db.execute(update(ScheduledNotification).where(ScheduledNotification.id == item.id).values(
                 status=ScheduledNotificationStatus.FAILED if terminal else ScheduledNotificationStatus.RETRYABLE,
                 next_attempt_at=None if terminal else now + timedelta(minutes=5 * current.attempt_count),
-                last_error=str(exc)[:1000]))
+                last_error=type(exc).__name__[:100]))
             db.commit(); continue
         db.execute(update(ScheduledNotification).where(ScheduledNotification.id == item.id).values(
             status=ScheduledNotificationStatus.DELIVERED, delivered_at=now, last_error=None))

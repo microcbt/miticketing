@@ -56,6 +56,8 @@ def test_owner_updates_profile_metadata_and_privacy(tmp_path):
             "location": "Abuja",
             "photo_url": "https://cdn.example/avatar.png",
             "visibility": "members",
+            "interests": ["Volunteering"],
+            "skills": ["First aid"],
         },
     )
     assert response.status_code == 200, response.text
@@ -67,7 +69,17 @@ def test_owner_updates_profile_metadata_and_privacy(tmp_path):
         "bio": "Community volunteer",
         "location": "Abuja",
         "photo_url": "https://cdn.example/avatar.png",
+        "interests": ["Volunteering"],
+        "skills": ["First aid"],
     }
+    profile = client.get("/api/v1/profiles/me", headers=_headers(owner_id)).json()
+    assert profile["interests"] == ["Volunteering"]
+    assert profile["skills"] == ["First aid"]
+    for invalid in ({"skills": None}, {"interests": ["x"] * 21}, {"skills": [""]}):
+        rejected = client.patch("/api/v1/profiles/me", headers=_headers(owner_id), json=invalid)
+        assert rejected.status_code == 422
+    unchanged = client.get("/api/v1/profiles/me", headers=_headers(owner_id)).json()
+    assert unchanged["skills"] == ["First aid"]
     engine.dispose()
 
 

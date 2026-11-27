@@ -7,7 +7,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.database import Base
@@ -52,3 +63,22 @@ class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     order: Mapped[Order] = relationship(back_populates="payments")
 
+
+class PaymentRefund(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Durable refund intent, persisted before any external money movement."""
+
+    __tablename__ = "payment_refunds"
+    __table_args__ = (
+        UniqueConstraint('payment_id', 'scope_key', name='uq_payment_refund_scope'),
+        CheckConstraint('amount > 0', name='ck_payment_refund_positive'),
+        Index('ix_payment_refunds_status', 'status'),
+    )
+    payment_id: Mapped[Any] = mapped_column(GUID(), ForeignKey('payments.id', ondelete='RESTRICT'), nullable=False)
+    requested_by_id: Mapped[Any] = mapped_column(GUID(), ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    scope_key: Mapped[str] = mapped_column(String(48), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default='requesting')
+    provider_reference: Mapped[str | None] = mapped_column(String(128))
+    ticket_states: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    error_code: Mapped[str | None] = mapped_column(String(64))

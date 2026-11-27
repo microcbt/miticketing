@@ -36,7 +36,7 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: UUID, role: str) -> str:
+def create_access_token(user_id: UUID, role: str, *, session_id: UUID | None = None) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
@@ -45,6 +45,10 @@ def create_access_token(user_id: UUID, role: str) -> str:
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
     }
+    if session_id is not None:
+        payload["sid"] = str(session_id)
+    elif settings.environment in {"production", "staging"}:
+        raise ValueError("Deployed access tokens require a revocable session")
     return jwt.encode(payload, settings.secret_key.get_secret_value(), algorithm=ALGORITHM)
 
 

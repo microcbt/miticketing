@@ -184,7 +184,7 @@ def test_normalization_preserves_already_canonical_values(tmp_path, monkeypatch)
 
 def test_postgresql_normalization_sql_and_revision_graph(monkeypatch):
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0a1b2c3d4e5f"]
+    assert script.get_heads() == ["3d4e5f607182"]
     assert script.get_revision("0a1b2c3d4e5f").down_revision == "f7a8b9c0d1e2"
     assert script.get_revision("f7a8b9c0d1e2").down_revision == "e6f7a8b9c0d1"
     assert script.get_revision("e6f7a8b9c0d1").down_revision == "d5e6f7a8b9c0"

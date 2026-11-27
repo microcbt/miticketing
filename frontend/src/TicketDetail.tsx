@@ -20,6 +20,7 @@ import {
   type TicketEntitlement,
 } from './tickets';
 import type { OfflineTicket } from './offlineTickets';
+import { TicketRefund } from './TicketRefund';
 
 type Props = {
   ticketId: string;
@@ -327,7 +328,9 @@ export function TicketDetail({ ticketId, token, onBack, onWalletChanged }: Props
 
   if (!detail) return null;
 
-  const state = walletTicket ? ticketState(walletTicket) : null;
+  const state = walletTicket ? ticketState(walletTicket) : ticketState({ ...detail.ticket,
+    checked_in_at: detail.attendance?.checked_in_at,
+    checked_out_at: detail.attendance?.checked_out_at } as OfflineTicket);
   const stateInfo = state ? TICKET_STATE[state] : null;
   const attendance = detail.attendance;
   const checkedIn = Boolean(attendance?.checked_in_at);
@@ -335,8 +338,8 @@ export function TicketDetail({ ticketId, token, onBack, onWalletChanged }: Props
   const attendanceRejected = attendance?.status === 'rejected';
   const holdsTicket = state === null || ['claimed', 'checked_in', 'checked_out'].includes(state);
   const canCheckIn = detail.self_check_in_enabled && !checkedIn && holdsTicket;
-  const canCheckOut = detail.self_checkout_enabled && checkedIn && !checkedOut && !attendanceRejected;
-  const canTransfer = state === null || ['claimed', 'unassigned', 'invitation_sent'].includes(state);
+  const canCheckOut = detail.self_checkout_enabled && checkedIn && !checkedOut && !attendanceRejected && holdsTicket;
+  const canTransfer = detail.ticket.status === 'active' && ['claimed', 'unassigned', 'invitation_sent'].includes(state);
   const duration = formatDuration(attendance?.duration_seconds);
   const geofenceLocked = detail.entitlements.some(item => item.requires_geofence && item.status === 'locked');
   const busyAny = Boolean(busy);
@@ -357,6 +360,7 @@ export function TicketDetail({ ticketId, token, onBack, onWalletChanged }: Props
       {notice && <p role="status" className="success-msg">{notice}</p>}
 
       <div className="ticket-detail-grid">
+        {detail.ticket.order_id && <TicketRefund ticketId={ticketId} status={detail.ticket.status} token={liveToken()} onChanged={() => { load(); onWalletChanged(); }} />}
         {/* ── Admission ── */}
         <section className="panel" aria-labelledby="admission-title">
           <h2 id="admission-title" className="panel-title">Admission</h2>

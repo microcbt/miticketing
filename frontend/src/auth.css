@@ -1,7 +1,11 @@
 .password-field { min-width: 0; margin-bottom: 1rem; }
-.password-control { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem; gap: .5rem; align-items: center; }
-.password-control input { width: 100%; min-width: 0; margin: 0; }
-.password-control button { min-height: 44px; padding-inline: .25rem; }
+.password-control { position: relative; }
+.password-control input { width: 100%; min-width: 0; min-height: 48px; margin: 0; padding-inline-end: 3.25rem; box-sizing: border-box; }
+.password-control .password-toggle { position: absolute; inset-inline-end: 2px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border: 0; border-radius: .5rem; background: transparent; color: var(--tv-muted, #52627a); box-shadow: none; cursor: pointer; }
+.password-control .password-toggle:hover { background: #eef2f6; color: #123f35; }
+.password-control .password-toggle:focus-visible { outline: 2px solid #0f766e; outline-offset: -3px; }
+.password-control .password-toggle:disabled { opacity: .5; cursor: not-allowed; }
+.password-control input::-ms-reveal { display: none; }
 .auth .google-auth { margin-top: 1rem; display: grid; gap: .75rem; }
 .auth .google-auth button { width: 100%; }
 .auth .auth-divider { text-align: center; color: var(--tv-muted); }

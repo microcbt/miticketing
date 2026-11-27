@@ -41,12 +41,22 @@ test('password is masked, toggles both ways without losing controlled value or a
   assert.equal(find(tree, e => e.type === 'input').props.type, 'password');
   assert.equal(find(tree, e => e.type === 'label').props.htmlFor, 'password-control');
   let toggle = find(tree, e => e.type === 'button');
+  assert.equal(toggle.props.className, 'password-toggle');
+  assert.equal(text(toggle).trim(), '');
+  assert.equal(find(toggle, e => e.type === 'svg').props['aria-hidden'], 'true');
+  assert.equal(toggle.props['aria-controls'], 'password-control');
   assert.equal(toggle.props.type, 'button'); assert.equal(toggle.props['aria-label'], 'Show new password');
   toggle.props.onClick(); tree = h.render('PasswordInput', props);
   const input = find(tree, e => e.type === 'input');
   assert.equal(input.props.type, 'text'); assert.equal(input.props.value, props.value); assert.equal(input.props.autoComplete, 'new-password'); assert.equal(input.props.required, true);
   toggle = find(tree, e => e.type === 'button'); assert.equal(toggle.props['aria-pressed'], true); assert.equal(toggle.props['aria-label'], 'Hide new password');
   toggle.props.onClick(); assert.equal(find(h.render('PasswordInput', props), e => e.type === 'input').props.type, 'password');
+});
+
+test('disabled password field also disables its icon toggle', () => {
+  const h = harness('PasswordInput.tsx');
+  const tree = h.render('PasswordInput', { disabled: true });
+  assert.equal(find(tree, e => e.type === 'button').props.disabled, true);
 });
 
 test('forgot flow sends only email and renders generic confirmation', async () => {

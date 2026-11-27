@@ -3,6 +3,7 @@ export type Condition = { metric: string; operator: string; threshold: number };
 const metrics = new Set(['attendance_count', 'event_participation', 'impact_points', 'task_count', 'contribution_count', 'service_activities', 'leadership_activities', 'peer_confirmations', 'consecutive_activities']);
 const rankMetrics = new Set(['attendance_count', 'task_count', 'contribution_count', 'service_activities', 'leadership_activities', 'peer_confirmations', 'badge', 'milestone']);
 const operators = new Set(['>=', '<=', '=']);
+const aggregates: Record<string, string[]> = {attendance_events:['Count','Unique event count'], contribution_amounts_ngn:['Count','Sum'], weekly_activity:['Count','Streak']};
 export function serializeRequirements(section: RecognitionSection, conditions: Condition[]): unknown {
   if (section === 'ranks') return conditions.map(c => ({ requirement_type: c.metric, threshold: c.threshold }));
   if (section === 'milestones') return conditions;
@@ -31,7 +32,11 @@ export function validateRequirements(section: RecognitionSection, value: unknown
     if (node.operator === 'AND' || node.operator === 'OR') {
       if (!Array.isArray(node.conditions) || !node.conditions.length || node.conditions.length > 20) return fail();
       node.conditions.forEach(child => tree(child, depth + 1));
-    } else if (!metrics.has(String(node.metric)) || !operators.has(String(node.operator)) || !number(node.value)) return fail();
+    } else {
+      const scalar = metrics.has(String(node.metric)) && operators.has(String(node.operator));
+      const aggregate = aggregates[String(node.metric)]?.includes(String(node.operator)) && operators.has(String(node.comparison ?? '>='));
+      if ((!scalar && !aggregate) || !number(node.value)) return fail();
+    }
   };
   tree(value, 0);
 }

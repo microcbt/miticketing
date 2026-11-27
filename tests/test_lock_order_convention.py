@@ -24,7 +24,8 @@ LOCK_ORDER = ("Payment", "Order", "Ticket")
 # belongs here — that is what the second test below is for.
 LOCKING_PATHS = {
     "src/services/payment.py": ("apply_successful_payment", "cancel_pending_checkout"),
-    "src/services/ticket.py": ("expire_pending_orders", "release_pending_order"),
+    "src/services/ticket.py": ("expire_pending_orders", "release_pending_order", "cancel_single_ticket"),
+    "src/services/refund.py": ("_lock",),
 }
 LOCKING_PATH_SET = {
     (path, name) for path, names in LOCKING_PATHS.items() for name in names

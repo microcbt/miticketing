@@ -23,6 +23,7 @@ from src.models import (
     VerificationMethod,
 )
 from src.services.attendance import organizer_verify, qr_verify
+from src.services.recognition import qualified_attendance_count
 from tests.test_database import create_event_context
 
 
@@ -31,6 +32,7 @@ def test_organizer_can_verify_attendance(tmp_path):
     Base.metadata.create_all(engine)
     with Session(engine, expire_on_commit=False) as db:
         organizer, community, event = create_event_context(db)
+        event.required_verification_methods = ['gps', 'peer']
         attendee = User(email="manual-attendee@example.com", password_hash="hash")
         db.add(attendee); db.flush()
         db.add(Membership(community_id=community.id, user_id=organizer.id, role=MembershipRole.ORGANIZER))
@@ -38,6 +40,7 @@ def test_organizer_can_verify_attendance(tmp_path):
                                 status=AttendanceStatus.CHECKED_IN, checked_in_at=datetime.now(UTC))
         db.add_all([attendance, PointRule(source_type="attendance", points=10)]); db.commit()
         organizer_verify(db, attendance, organizer, True, "Confirmed at venue")
+        assert qualified_attendance_count(db, attendee.id, community.id) == 1
 
         # Recreate the historical contradiction observed on staging: the authoritative
         # organizer signal exists, but the denormalized status is stale. An idempotent replay
@@ -49,6 +52,7 @@ def test_organizer_can_verify_attendance(tmp_path):
         organizer_verify(db, attendance, organizer, False, "Location could not be confirmed")
         organizer_verify(db, attendance, organizer, False, "Location could not be confirmed")
         assert attendance.status == AttendanceStatus.REJECTED
+        assert qualified_attendance_count(db, attendee.id, community.id) == 0
         assert sum(item.points for item in db.query(ImpactTransaction).all()) == 0
         assert db.query(Notification).filter_by(
             user_id=attendee.id, notification_type="attendance_rejected"
@@ -56,6 +60,7 @@ def test_organizer_can_verify_attendance(tmp_path):
 
         organizer_verify(db, attendance, organizer, True, "Reconsidered with door staff")
         assert attendance.status == AttendanceStatus.ORGANIZER_VERIFIED
+        assert qualified_attendance_count(db, attendee.id, community.id) == 1
         assert attendance.confidence_score == 100
         assert sum(item.points for item in db.query(ImpactTransaction).all()) == 10
         assert db.query(AttendanceVerification).filter_by(

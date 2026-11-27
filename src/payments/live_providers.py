@@ -89,15 +89,31 @@ class PaystackProvider:
         return PaymentInitialization(provider_reference, authorization_url)
 
     def refund(self, provider_reference: str, amount: Decimal) -> dict[str, object]:
+        return self.submit_refund(provider_reference, amount, None)
+
+    def submit_refund(self, provider_reference: str, amount: Decimal, request_id: str | None) -> dict[str, object]:
         response = httpx.post(
             "https://api.paystack.co/refund",
             headers=self.headers,
-            json={"transaction": provider_reference, "amount": int(amount * 100)},
+            json={"transaction": provider_reference, "amount": int(amount * 100),
+                  **({'merchant_note': f'tickvendor-refund:{request_id}'} if request_id else {})},
             timeout=15,
         )
         response.raise_for_status()
         data = response.json().get("data", {})
-        return {"status": data.get("status", "pending"), "reference": data.get("transaction", provider_reference)}
+        if not data.get('id'):
+            raise PaymentProviderError('invalid_response', 'Provider refund identifier missing')
+        return {"status": data.get("status", "pending"), "reference": str(data['id'])}
+
+    def fetch_refund(self, reference: str) -> dict[str, object]:
+        if not reference.isdigit():
+            raise ValueError('Paystack refund identifier must be numeric')
+        response = httpx.get(f'https://api.paystack.co/refund/{reference}', headers=self.headers, timeout=15)
+        response.raise_for_status()
+        data = response.json()['data']
+        return {'reference': str(data['id']), 'status': data['status'],
+                'amount': str(Decimal(str(data['amount'])) / 100), 'currency': data['currency'],
+                'merchant_note': data.get('merchant_note')}
 
     def verify(self, provider_reference: str) -> PaymentVerification:
         response = httpx.get(
@@ -123,6 +139,8 @@ class PaystackProvider:
         return {
             "event": event.get("event"),
             "provider_reference": data.get("reference"),
+            **({'refund_reference': str(data.get('id', '')), 'merchant_note': data.get('merchant_note')}
+               if str(event.get('event', '')).startswith('refund.') else {}),
         }
 
 

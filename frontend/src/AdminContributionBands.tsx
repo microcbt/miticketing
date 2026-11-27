@@ -101,8 +101,9 @@ export function AdminContributionBands({ token, communityId }: { token: string; 
             <input required type="number" min="0" value={form.points} onChange={e => setForm({ ...form, points: e.target.value })} />
           </label>
           <label>
-            <span className="label-text">Period cap (optional)</span>
+            <span className="label-text">Legacy unassigned-contribution cap (optional)</span>
             <input type="number" min="1" value={form.per_user_period_cap} onChange={e => setForm({ ...form, per_user_period_cap: e.target.value })} />
+            <small>This applies only to older records without a project/cycle; it does not reset by calendar period. New contribution caps are configured per project/cycle by Super Admin below.</small>
           </label>
         </div>
         <div className="form-actions">

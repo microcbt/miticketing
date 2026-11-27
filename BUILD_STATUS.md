@@ -1,5 +1,59 @@
 # TickVendor Build Status
 
+## Audit continuation checkpoint — 2026-09-29
+
+- Still implementing the three approved remediation batches; nothing committed,
+  pushed, merged or deployed. Preserve the complete dirty tree and user icon work.
+- Contribution caps are per participant per project/cycle; Super Admin-only
+  creation/adjustment passed a real browser test. Organizer read-only visibility
+  was checked in the same test. Historical contributions remain unassigned.
+- Latest focused browser run: five passed; recognition rerun also passed after
+  correcting selectors and the nested community fixture response. Previous paid checkout and point
+  adjustment/audit browser journeys: two passed. Full browser acceptance remains
+  open (the broader run stopped after five failures with 23 tests not run).
+- Cancellation now follows payment/order/ticket lock order and shares one service;
+  free refunds include atomic audit. Refund/lock-order/ticket-transition/payment-
+  cancellation suite: 31 passed, two upstream warnings.
+- Browser seed refusal test: one passed, proving an unrelated database file is
+  untouched. Global Ruff, latest frontend lint and diff whitespace check passed.
+- Approved Leaflet renderer with Mapbox raster tiles implemented. Frontend scripts:
+  67 passed, zero failures/skips, including the unchanged bundle-size limit and
+  three map behavior tests. Production build and lint passed; map chunk now
+  150.21 KB (previously ~1.84 MB). Live-token/browser map acceptance remains open.
+  Production frontend security headers remain incomplete;
+  confirmed by read-only HEAD, with no live configuration mutation.
+- Expanded details, prior checks and unresolved release gates:
+  `docs/AUDIT_REMEDIATION_2026_09_28.md`. Final Google Docs QA guide remains pending
+  resolution, followed by authorized commit/merge/push after passing release gates.
+
+## Approved audit remediation in progress — 2026-09-28
+
+- Resumed after interruption: affected backend modules now pass 48 tests after
+  correcting the eight failures in the broad 441-pass run. Browser testing now
+  starts with the correct Python environment; stale sign-in journeys fail and
+  require repair. Expanded implementation/evidence checkpoint is in the ledger.
+- Added per-project/cycle contribution caps configurable only by Super Admin,
+  submission/review interfaces and duplicate-submission protection. Publication
+  remains blocked on remaining acceptance work, not considered complete.
+
+- Continued the three approved TickVendor batches; preserved existing password
+  icon changes. Detailed ledger: `docs/AUDIT_REMEDIATION_2026_09_28.md`.
+- Hardened image uploads with full decode, pixel/output limits and metadata
+  removal. Confirmed profile interests/skills persist with bounded validation.
+- Local verification: upload/event/profile combined run 10 passed; strengthened
+  profile run 3 passed; expanded upload run 8 passed; focused Ruff, frontend build
+  and whitespace checks passed. Build still reports the large Mapbox chunk.
+- Remediation is unfinished; no production changes, commit, push, merge or final
+  Google Docs QA guide in this continuation. Remaining implementation and release
+  acceptance are tracked in the remediation ledger.
+
+## Inline password visibility icon — 2026-09-27
+
+- Production build passed (`npm run build`); existing Mapbox bundle-size warning only.
+
+- User-requested UI change: shared PasswordInput uses an inset eye/eye-slash button instead of external Show/Hide text. Sign-in, registration and recovery consumers inherit it. Retains masked default, controlled value, autocomplete, explicit button type, accessible action label/pressed state, keyboard focus and a 44px touch target. Disabled fields disable the toggle. No authentication/API changes.
+- `node scripts/test-auth-recovery.mjs`: 9 passed after correcting a new icon-only text assertion to ignore whitespace introduced by the test helper. Frontend lint and `git diff --check` passed. Browser/mobile visual acceptance outstanding. No commit, push or deployment requested for this change.
+
 ## App icon branding — 2026-09-26
 
 - PR #13 CI follow-up (user approved): initial CI had 6 migration-test failures / 417 passes. Updated obsolete head expectations to the actual single head and asserted each newer parent link. Historical wallet fixture now inserts an event using the reflected historical schema, explicitly proving the newer accuracy column is absent; current ORM/API checks still run after upgrade. No production code or migrations changed. `.venv/Scripts/python.exe -m pytest -q tests/test_community_lifecycle_migration.py tests/test_participation_migration.py tests/test_ticket_enum_normalization_migration.py`: 9 passed, two upstream deprecation warnings. Changed-file Ruff and diff check passed. Full CI rerun required before merge.

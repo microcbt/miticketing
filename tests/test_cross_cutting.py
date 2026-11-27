@@ -64,6 +64,8 @@ def test_production_accepts_server_database_url():
         storage_provider="s3", storage_bucket="private-media",
         distributed_rate_limit_enabled=True, redis_url="rediss://redis/0",
         paystack_secret_key="sk_live_value",
+        email_provider="smtp", smtp_host="smtp.example.com", smtp_username="test-user",
+        smtp_password="test-password", smtp_from_address="test@example.com",
     )
 
     assert production.environment == "production"

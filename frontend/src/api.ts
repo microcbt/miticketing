@@ -16,19 +16,35 @@ export type SessionData = { access_token: string; refresh_token: string; user: {
 // Callbacks registered by the React root to react to token changes / sign-out.
 type AuthListener = (session: SessionData | null) => void;
 const authListeners = new Set<AuthListener>();
+let authGeneration = 0;
 export function addAuthListener(fn: AuthListener): () => void { authListeners.add(fn); return () => authListeners.delete(fn); }
 function notifyAuth(session: SessionData | null): void { authListeners.forEach(fn => fn(session)); }
 
 // Persist + broadcast a refreshed session.
 export function persistSession(session: SessionData): void {
+  authGeneration++;
   sessionStorage.setItem('tickvendor.session', JSON.stringify(session));
   notifyAuth(session);
 }
 
 // Clear session and broadcast sign-out.
 export function clearSession(): void {
+  authGeneration++;
   sessionStorage.removeItem('tickvendor.session');
   notifyAuth(null);
+}
+
+export async function endSession(): Promise<void> {
+  const raw = sessionStorage.getItem('tickvendor.session');
+  clearSession();
+  if (!raw) return;
+  const current = JSON.parse(raw) as SessionData;
+  const response = await apiFetch('auth/logout', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: current.refresh_token }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('Server sign-out could not be confirmed.');
 }
 
 // Read the current live access token from storage (always fresh, no closure).
@@ -40,10 +56,16 @@ export function getLiveToken(): string | undefined {
   } catch { return undefined; }
 }
 
+export function getLiveUserId(): string | undefined {
+  try { return (JSON.parse(sessionStorage.getItem('tickvendor.session') || 'null') as SessionData | null)?.user.id; }
+  catch { return undefined; }
+}
+
 // Single in-flight refresh promise — prevents concurrent refresh races.
 let _refreshPromise: Promise<string | undefined> | null = null;
 
 async function doRefresh(): Promise<string | undefined> {
+  const generation = authGeneration;
   const raw = sessionStorage.getItem('tickvendor.session');
   if (!raw) return undefined;
   let current: SessionData;
@@ -55,11 +77,11 @@ async function doRefresh(): Promise<string | undefined> {
     body: JSON.stringify({ refresh_token: current.refresh_token }),
   });
   if (!response.ok) {
-    // Invalid refresh token → clean sign-out.
-    clearSession();
+    if (generation === authGeneration && (response.status === 401 || response.status === 403)) clearSession();
     return undefined;
   }
   const next = await response.json() as SessionData;
+  if (generation !== authGeneration) return undefined;
   // Preserve user object from current session if not returned by refresh.
   const merged: SessionData = { ...current, ...next };
   persistSession(merged);
@@ -120,6 +142,7 @@ export async function apiJson<T>(path: string, init: RequestInit = {}, token?: s
     const fallback = kind === 'auth' ? 'Your session has expired. Please sign in again.' : kind === 'forbidden' ? 'You do not have access to this information.' : 'TickVendor could not load this information. Please try again.';
     throw new ApiError(response.status, await responseMessage(response, fallback), kind);
   }
+  if (response.status === 204 || response.status === 205) return undefined as T;
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) throw new ApiError(response.status, 'TickVendor returned an unexpected response. Please try again.', 'unexpected');
   try { return await response.json() as T; } catch { throw new ApiError(response.status, 'TickVendor returned unreadable data. Please try again.', 'unexpected'); }

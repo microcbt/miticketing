@@ -5,7 +5,7 @@ import time
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +21,7 @@ from src.api.auth import router as auth_router
 from src.api.communities import router as communities_router
 from src.api.community_management import router as community_management_router
 from src.api.contribution_configuration import router as contribution_configuration_router
+from src.api.engagement import router as engagement_router
 from src.api.events import router as events_router
 from src.api.google_auth import router as google_auth_router
 from src.api.governance import router as governance_router
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
     application.include_router(community_management_router, prefix=settings.api_v1_prefix)
     application.include_router(communities_router, prefix=settings.api_v1_prefix)
     application.include_router(events_router, prefix=settings.api_v1_prefix)
+    application.include_router(engagement_router, prefix=settings.api_v1_prefix)
     application.include_router(notifications_router, prefix=settings.api_v1_prefix)
     application.include_router(opportunities_router, prefix=settings.api_v1_prefix)
     application.include_router(notification_configuration_router, prefix=settings.api_v1_prefix)
@@ -94,14 +96,22 @@ def create_app() -> FastAPI:
         request.state.request_id = request_id
         started = time.perf_counter()
         try:
-            rate_limiter.check(request_key(request))
+            limit_error = None
+            try:
+                rate_limiter.check(request_key(request))
+            except HTTPException as exc:
+                limit_error = exc
             if request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"} and request.cookies.get("access_token"):
                 origin = request.headers.get("Origin")
                 csrf_cookie = request.cookies.get("csrf_token", "")
                 csrf_header = request.headers.get("X-CSRF-Token", "")
                 if origin not in settings.cors_origins or not csrf_cookie or not secrets.compare_digest(csrf_cookie, csrf_header):
                     return JSONResponse(status_code=403, content={"detail": "CSRF validation failed"})
-            response = await call_next(request)
+            if limit_error is not None:
+                response = JSONResponse(status_code=limit_error.status_code,
+                    content={"detail": limit_error.detail}, headers=limit_error.headers)
+            else:
+                response = await call_next(request)
             emit("api_request", path=request.url.path, method=request.method,
                  status_code=response.status_code,
                  duration_ms=round((time.perf_counter() - started) * 1000, 2))
@@ -109,7 +119,7 @@ def create_app() -> FastAPI:
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "no-referrer" if request.url.path.startswith(settings.api_v1_prefix + "/auth/") else "strict-origin-when-cross-origin"
-            if request.url.path.startswith(settings.api_v1_prefix + "/auth/"):
+            if request.headers.get("Authorization") or request.url.path.startswith(settings.api_v1_prefix + "/auth/"):
                 response.headers["Cache-Control"] = "no-store"
             response.headers["Permissions-Policy"] = "geolocation=(self), camera=(self)"
             return response
