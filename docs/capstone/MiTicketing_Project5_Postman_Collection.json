@@ -1,0 +1,402 @@
+{
+  "info": {
+    "name": "MiTicketing - Project 5 Event Management & Ticket Booking API",
+    "_postman_id": "7f3a91ab-ec1d-465e-8eee-ffc5bc7dee20",
+    "description": "Importable Postman v2.1 collection for MiTicketing (Node.js + Express + MySQL 8.4). Covers Auth, Project 5 Organiser Profiles, Events & Ticket Type CRUD (incl. DELETE), Bookings/Reservations, Organiser Booking Aggregates, Payments/Refunds, Attendance, Tasks, Engagement, and Admin Governance.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "apiPrefix", "value": "/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "communityId", "value": "" },
+    { "key": "eventId", "value": "" },
+    { "key": "ticketTypeId", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "ticketId", "value": "" },
+    { "key": "paymentId", "value": "" },
+    { "key": "paymentReference", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{accessToken}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Health & Observability",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Validation Envelope Check (200)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/health/validate?value=7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth & Session",
+      "item": [
+        {
+          "name": "Register User",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"attendee@example.com\",\n  \"password\": \"SecurePass123!\",\n  \"username\": \"attendee_one\",\n  \"display_name\": \"Attendee One\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/register"
+          }
+        },
+        {
+          "name": "Login (Captures accessToken & refreshToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.access_token) pm.collectionVariables.set('accessToken', data.access_token);",
+                  "if (data.refresh_token) pm.collectionVariables.set('refreshToken', data.refresh_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"e2e-organizer@example.com\",\n  \"password\": \"e2e-password-123\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.user && data.user.id) pm.collectionVariables.set('userId', data.user.id);",
+                  "if (Array.isArray(data.memberships) && data.memberships[0]) {",
+                  "  pm.collectionVariables.set('communityId', data.memberships[0].community_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/me"
+          }
+        },
+        {
+          "name": "Refresh Session",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/refresh"
+          }
+        },
+        {
+          "name": "Logout (Revoke Session)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Organiser Profiles (Project 5)",
+      "item": [
+        {
+          "name": "Upsert My Organiser Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organisation_name\": \"Lagos Civic Builders\",\n  \"tagline\": \"Verified community events and workshops\",\n  \"bio\": \"Hosting open technology and civic gatherings across Nigeria.\",\n  \"website_url\": \"https://civicbuilders.example.org\",\n  \"contact_email\": \"hello@civicbuilders.example.org\",\n  \"contact_phone\": \"+2348000000000\",\n  \"social_links\": {\n    \"twitter\": \"@civicbuilders\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/profiles/organiser/me"
+          }
+        },
+        {
+          "name": "Get My Organiser Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/profiles/organiser/me"
+          }
+        },
+        {
+          "name": "View Public Organiser Profile",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/profiles/organizers/{{userId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Events & Ticket Types CRUD",
+      "item": [
+        {
+          "name": "Discover Published Events",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/events?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Create Event",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.collectionVariables.set('eventId', data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"community_id\": \"{{communityId}}\",\n  \"title\": \"TECH4YOUTH Demo Summit\",\n  \"description\": \"Annual community technology showcase and ticketed workshop.\",\n  \"category\": \"technology\",\n  \"starts_at\": \"2026-12-20T09:00:00Z\",\n  \"ends_at\": \"2026-12-20T17:00:00Z\",\n  \"timezone\": \"Africa/Lagos\",\n  \"location_type\": \"in_person\",\n  \"venue\": {\n    \"name\": \"Ikeja Civic Hub\",\n    \"address\": \"12 Allen Avenue, Ikeja\",\n    \"city\": \"Lagos\",\n    \"region\": \"Lagos\",\n    \"lga\": \"Ikeja\",\n    \"country_code\": \"NG\",\n    \"latitude\": 6.6018,\n    \"longitude\": 3.3515\n  }\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/events"
+          }
+        },
+        {
+          "name": "Publish Event",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/publish"
+          }
+        },
+        {
+          "name": "Create Ticket Type",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.collectionVariables.set('ticketTypeId', data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"General Admission\",\n  \"description\": \"Standard event pass\",\n  \"price\": 0,\n  \"currency\": \"NGN\",\n  \"quantity\": 100,\n  \"visibility\": \"public\",\n  \"max_per_user\": 2,\n  \"max_per_order\": 4\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/ticket-types"
+          }
+        },
+        {
+          "name": "Update Ticket Type",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 120\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/ticket-types/{{ticketTypeId}}"
+          }
+        },
+        {
+          "name": "Delete Unused Ticket Type (Project 5)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/ticket-types/{{ticketTypeId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Ticket Reservation, Booking History & Organiser Bookings (Project 5)",
+      "item": [
+        {
+          "name": "Create Ticket Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) pm.collectionVariables.set('orderId', data.id);",
+                  "if (Array.isArray(data.tickets) && data.tickets[0]) {",
+                  "  pm.collectionVariables.set('ticketId', data.tickets[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket_type_id\": \"{{ticketTypeId}}\",\n  \"quantity\": 1,\n  \"idempotency_key\": \"postman-order-{{$guid}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/orders"
+          }
+        },
+        {
+          "name": "My Booking / Reservation History (Project 5)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/orders/me?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Get Single Order Detail (Project 5)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "My Ticket Wallet",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/tickets/me"
+          }
+        },
+        {
+          "name": "Organiser Event Bookings & SQL Summary (Project 5)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/bookings?limit=50&offset=0"
+          }
+        },
+        {
+          "name": "Organiser Update Booking Status (Project 5)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"cancelled\",\n  \"reason\": \"Attendee requested cancellation\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/bookings/{{orderId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Payments, Refunds & Attendance",
+      "item": [
+        {
+          "name": "Initialize Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.payment_id) pm.collectionVariables.set('paymentId', data.payment_id);",
+                  "if (data.reference) pm.collectionVariables.set('paymentReference', data.reference);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{orderId}}\",\n  \"callback_url\": \"http://127.0.0.1:5173/payment/return\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/payments/initialize"
+          }
+        },
+        {
+          "name": "Verify Payment Reference",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"{{paymentReference}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/payments/verify-reference"
+          }
+        },
+        {
+          "name": "Refund Payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Event rescheduled\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/payments/{{paymentId}}/refund"
+          }
+        },
+        {
+          "name": "Event Attendance Roster",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/attendance/roster"
+          }
+        },
+        {
+          "name": "Event Analytics Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/analytics"
+          }
+        }
+      ]
+    }
+  ]
+}

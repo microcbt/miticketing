@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $assetRoot = Join-Path $PSScriptRoot '../public'
-$source = [System.Drawing.Image]::FromFile((Join-Path $assetRoot 'tickvendor-icon-source.png'))
+$source = [System.Drawing.Image]::FromFile((Join-Path $assetRoot 'miticketing-icon-source.png'))
 try {
     foreach ($size in @(32, 180, 192, 512)) {
         $bitmap = New-Object System.Drawing.Bitmap($size, $size)
@@ -15,7 +15,7 @@ try {
             $width = [int]($source.Width * $scale)
             $height = [int]($source.Height * $scale)
             $graphics.DrawImage($source, [int](($size - $width) / 2), [int](($size - $height) / 2), $width, $height)
-            $bitmap.Save((Join-Path $assetRoot "tickvendor-icon-v1-$size.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $bitmap.Save((Join-Path $assetRoot "miticketing-icon-v1-$size.png"), [System.Drawing.Imaging.ImageFormat]::Png)
         } finally { $graphics.Dispose(); $bitmap.Dispose() }
     }
 } finally { $source.Dispose() }

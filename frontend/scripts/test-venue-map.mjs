@@ -1,12 +1,41 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { rolldown } from 'rolldown';
 
 const require = createRequire(import.meta.url);
-function harness(token = 'pk.test-only') {
+const pickerPath = fileURLToPath(new URL('../src/MapboxVenuePicker.jsx', import.meta.url));
+const rawPickerSource = readFileSync(pickerPath, 'utf8');
+
+async function compilePicker(token) {
+  const bundle = await rolldown({
+    input: pickerPath,
+    external: () => true,
+    plugins: [
+      {
+        name: 'patch-mapbox-token',
+        load(id) {
+          if (id === pickerPath) {
+            return rawPickerSource.replace('import.meta.env.VITE_MAPBOX_ACCESS_TOKEN', JSON.stringify(token));
+          }
+          return null;
+        },
+      },
+    ],
+  });
+  const { output } = await bundle.generate({ format: 'cjs', exports: 'named' });
+  await bundle.close();
+  return output[0].code;
+}
+
+const compiledCache = new Map();
+async function harness(token = 'pk.test-only') {
+  if (!compiledCache.has(token)) {
+    compiledCache.set(token, await compilePicker(token));
+  }
   const hooks = []; const effects = []; let cursor = 0;
   const maps = []; const markers = []; const circles = []; const layers = []; const observers = [];
   const layer = (options = {}) => ({ options, events: {}, removed: false,
@@ -39,13 +68,9 @@ function harness(token = 'pk.test-only') {
     },
   };
   const exports = {};
-  const source = readFileSync(new URL('../src/MapboxVenuePicker.tsx', import.meta.url), 'utf8')
-    .replace('import.meta.env.VITE_MAPBOX_ACCESS_TOKEN', JSON.stringify(token));
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
-  } }).outputText, { exports, encodeURIComponent,
+  vm.runInNewContext(compiledCache.get(token), { exports, encodeURIComponent,
     ResizeObserver: class { constructor(fn) { this.fn = fn; observers.push(this); } observe() {} disconnect() { this.disconnected = true; } },
-    require: id => id === 'react' ? react : id === 'leaflet' ? L : id.endsWith('.css') ? {} : require(id),
+    require: id => id === 'react' ? react : id === 'react/jsx-runtime' ? require('react/jsx-runtime') : id === 'leaflet' ? L : id.endsWith('.css') ? {} : require(id),
   });
   return { maps, markers, circles, layers, observers,
     render(props) { cursor = 0; const tree = exports.MapboxVenuePicker(props); hooks[0].current = {}; while (effects.length) effects.shift()(); return tree; },
@@ -55,8 +80,8 @@ function harness(token = 'pk.test-only') {
 const props = { latitude: 6.4, longitude: 7.5, radiusMeters: 100, onChange() {} };
 const content = tree => typeof tree === 'string' ? tree : Array.isArray(tree) ? tree.map(content).join(' ') : content(tree?.props?.children ?? '');
 
-test('Leaflet uses Mapbox 512px tiles, lat/lng order and meter radius', () => {
-  const h = harness(); const calls = [];
+test('Leaflet uses Mapbox 512px tiles, lat/lng order and meter radius', async () => {
+  const h = await harness(); const calls = [];
   h.render({ ...props, onChange: (...value) => calls.push(value) });
   assert.equal(h.maps.length, 1);
   assert.equal(h.maps[0].center.join(','), '6.4,7.5');
@@ -67,7 +92,7 @@ test('Leaflet uses Mapbox 512px tiles, lat/lng order and meter radius', () => {
   assert.equal(h.layers[0].options.zoomOffset, -1);
   assert.match(h.layers[0].options.attribution, /OpenStreetMap/);
   assert.match(h.layers[0].options.attribution, /Improve this map/);
-  assert.deepEqual(calls, []); // Rendering must not change the saved venue.
+  assert.deepEqual(calls, []);
   h.maps[0].events.click({ latlng: { wrap: () => ({ lat: 6.6, lng: 7.7 }) } });
   h.markers[0].point = [6.8, 7.9]; h.markers[0].events.dragend();
   assert.deepEqual(calls, [[6.6, 7.7], [6.8, 7.9]]);
@@ -82,17 +107,17 @@ test('Leaflet uses Mapbox 512px tiles, lat/lng order and meter radius', () => {
   assert.deepEqual(h.layers[0].events, {});
 });
 
-test('clearing coordinates removes both overlays; missing token never creates a map', () => {
-  const h = harness(); h.render(props);
+test('clearing coordinates removes both overlays; missing token never creates a map', async () => {
+  const h = await harness(); h.render(props);
   h.render({ ...props, latitude: null, longitude: null });
   assert.equal(h.markers[0].removed, true); assert.equal(h.circles[0].removed, true);
-  const missing = harness('');
+  const missing = await harness('');
   assert.match(content(missing.render(props)), /Coordinate fields remain fully functional/);
   assert.equal(missing.maps.length, 0);
 });
 
-test('tile errors are explained without exposing provider URLs or tokens', () => {
-  const h = harness(); h.render(props); h.layers[0].events.tileerror();
+test('tile errors are explained without exposing provider URLs or tokens', async () => {
+  const h = await harness(); h.render(props); h.layers[0].events.tileerror();
   const message = content(h.render(props));
   assert.match(message, /Map tiles could not load/);
   assert.doesNotMatch(message, /pk\.test|access_token/);

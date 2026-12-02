@@ -1,29 +1,22 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { locationErrorMessage } from '../src/location.js';
 
-const source = await readFile(new URL('../src/location.ts', import.meta.url), 'utf8');
-const runnable = source
-  .replace(/export type[^;]+;/g, '')
-  .replace(/error: LocationError/g, 'error')
-  .replace(/\): string/g, ')');
-const moduleUrl = `data:text/javascript,${encodeURIComponent(runnable)}`;
-const {locationErrorMessage} = await import(moduleUrl);
+assert.match(locationErrorMessage({ code: 1 }), /permission.*denied/i);
+assert.match(locationErrorMessage({ code: 2 }), /unavailable/i);
+assert.match(locationErrorMessage({ code: 3 }), /timed out/i);
+assert.match(locationErrorMessage({ code: 99 }), /could not be verified/i);
 
-assert.match(locationErrorMessage({code: 1}), /permission.*denied/i);
-assert.match(locationErrorMessage({code: 2}), /unavailable/i);
-assert.match(locationErrorMessage({code: 3}), /timed out/i);
-assert.match(locationErrorMessage({code: 99}), /could not be verified/i);
-
-const app = await readFile(new URL('../src/Attendance.tsx', import.meta.url), 'utf8');
+const app = await readFile(new URL('../src/Attendance.jsx', import.meta.url), 'utf8');
 assert.match(app, /Location is requested only for GPS-verified events/);
 assert.match(app, /currentPosition\(/);
 assert.match(app, /targetAccuracy: settings.geofence_max_accuracy_meters/);
 
-const config = await readFile(new URL('../src/OrganizerAttendanceConfig.tsx', import.meta.url), 'utf8');
-const picker = await readFile(new URL('../src/MapboxVenuePicker.tsx', import.meta.url), 'utf8');
-const ticket = await readFile(new URL('../src/TicketDetail.tsx', import.meta.url), 'utf8');
-const operations = await readFile(new URL('../src/OrganizerAttendanceOperations.tsx', import.meta.url), 'utf8');
-const api = await readFile(new URL('../src/api.ts', import.meta.url), 'utf8');
+const config = await readFile(new URL('../src/OrganizerAttendanceConfig.jsx', import.meta.url), 'utf8');
+const picker = await readFile(new URL('../src/MapboxVenuePicker.jsx', import.meta.url), 'utf8');
+const ticket = await readFile(new URL('../src/TicketDetail.jsx', import.meta.url), 'utf8');
+const operations = await readFile(new URL('../src/OrganizerAttendanceOperations.jsx', import.meta.url), 'utf8');
+const api = await readFile(new URL('../src/api.js', import.meta.url), 'utf8');
 assert.match(config, /Allowed distance from venue/);
 assert.match(config, /Maximum device accuracy for automatic verification/);
 assert.match(config, /MapboxVenuePicker/);

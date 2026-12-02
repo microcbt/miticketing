@@ -1,5 +1,5 @@
 import assert from'node:assert/strict';
-import{enqueueAction,flushActions}from'../src/offlineQueue.ts';
+import{enqueueAction,flushActions}from'../src/offlineQueue.js';
 class MemoryStorage{items=[];load(){return Promise.resolve(this.items)}save(items){this.items=items;return Promise.resolve()}}
 const storage=new MemoryStorage();
 await enqueueAction({kind:'notification-read',resourceId:'11111111-1111-4111-8111-111111111111'},storage);

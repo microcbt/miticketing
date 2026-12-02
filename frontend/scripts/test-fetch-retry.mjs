@@ -1,5 +1,5 @@
 import assert from'node:assert/strict';
-import{fetchWithRetry}from'../src/fetchWithRetry.ts';
+import{fetchWithRetry}from'../src/fetchWithRetry.js';
 
 let attempts=0;
 const response=await fetchWithRetry('/events',{},async()=>{attempts+=1;if(attempts<3)throw new TypeError('offline');return new Response('ok',{status:200})},async()=>{});

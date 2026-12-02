@@ -1,4 +1,4 @@
-# TickVendor - Agent Entry Point
+# MiTicketing - Agent Entry Point
 
 Read and follow `docs/AGENTS.md` before changing anything in this repository. Those are the permanent operating rules for every agent session.
 

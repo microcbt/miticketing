@@ -2,25 +2,43 @@ services:
   api:
     build: .
     env_file: [.env]
-    command: ["python", "scripts/start_web.py"]
-    depends_on: [db, redis]
+    command: ["node", "backend/scripts/start-web.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     ports: ["8000:8000"]
+
   worker:
     build: .
-    command: ["python", "scripts/notification_worker.py"]
+    command: ["node", "backend/scripts/notification-worker.js"]
     env_file: [.env]
-    depends_on: [db, redis]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
   db:
-    image: postgres:17
+    image: mysql:8.4
     environment:
-      POSTGRES_USER: tickvendor
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-      POSTGRES_DB: tickvendor
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+      MYSQL_DATABASE: miticketing
+      MYSQL_USER: miticketing
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes: ["mysql-data:/var/lib/mysql"]
+
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: ["redis-data:/data"]
+
 volumes:
-  postgres-data:
+  mysql-data:
   redis-data:

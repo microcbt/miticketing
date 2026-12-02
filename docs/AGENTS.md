@@ -1,4 +1,4 @@
-# TickVendor - Permanent Agent Operating Rules
+# MiTicketing - Permanent Agent Operating Rules
 
 These rules apply to every coding-agent session in this repository: Codex, Claude, DeepSeek, Hermes, and comparable tools. They are deliberately short. Task-specific detail belongs in the authoritative documents below, not here.
 
@@ -111,7 +111,7 @@ Implementing a feature does not authorize deploying it.
 ## 12. Final completion
 
 * Only a full specification reconciliation may determine overall product completion. Use `docs/agent-workflows/FINAL_SPEC_RECONCILIATION.md`.
-* Never declare TickVendor complete, or publish a new overall completion percentage, from a bounded task.
+* Never declare MiTicketing complete, or publish a new overall completion percentage, from a bounded task.
 * A product-level completion claim requires complete specification review, the traceability matrix and summary, `BUILD_STATUS.md`, relevant reconciliation evidence, executed tests, and external or provider evidence where the requirement depends on it.
 
 ## 13. Product quality expectations

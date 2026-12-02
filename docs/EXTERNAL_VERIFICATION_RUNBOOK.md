@@ -1,4 +1,4 @@
-# TickVendor external verification runbook
+# MiTicketing external verification runbook
 
 This runbook lists required evidence that cannot be established by local SQLite, in-memory adapters, or browser tests.
 

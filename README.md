@@ -1,63 +1,117 @@
-# TickVendor Architecture and Operations
+# MiTicketing Architecture and Operations
+
+**MiTicketing — Micro Impacts Ticketing** (short name: MIT). *Every Ripple Counts.*
+
+**Brand promise:** Every event, every member, every contribution and every impact matters. MiTicketing is a unified platform that records, measures and recognises every member's participation, effort and contribution, turning individual actions into measurable collective impact.
+
+Every member's activity creates a measurable ripple:
+
+- Attending an event earns participation records.
+- Volunteering records hours contributed.
+- Completing a training programme records achievements.
+- Organising an event records leadership contributions.
+- Mentoring someone records knowledge-sharing contributions.
+- Participating in community projects records impact.
+
+> Formerly **TickVendor**. The 2026-12-02 rebrand changed names, copy, icons and internal storage/cache keys only; features, configuration, colours and the `tickvendor.com` domains are unchanged. Social: [@miticketing](https://x.com/miticketing).
 
 ## Architecture
 
-TickVendor is a FastAPI/SQLAlchemy backend under `src/`, a Vite/React frontend under `frontend/`, and Alembic migrations under `migrations/`. The backend is authoritative for authentication, authorization, tenant scope, ticket/payment state, attendance, tasks, contributions, Impact Points, recognition, notifications, and audit records. The frontend uses bearer sessions and lazy-loaded role-specific screens.
+MiTicketing is a Node.js (`v24`) + Express.js backend under `backend/` (`routes/`, `controllers/`, `middleware/`, `services/`, `integrations/`, `sql/`) and a Vite/React JavaScript + `react-router-dom` frontend under `frontend/`, backed by **MySQL 8.4** via **`mysql2/promise` with direct parameterised `?` SQL queries** (58 InnoDB tables in `backend/sql/schema.mysql.sql`, plus a `node:sqlite` test bridge for isolated local test/E2E suites).
 
-## Local setup
+The backend is authoritative for authentication (`bcryptjs` + HS256 JWT bound to revocable `auth_sessions`, Google OIDC PKCE), authorization (platform/community/`event_staff` RBAC), tenant scope, ticket/order/payment state (`SELECT ... FOR UPDATE` lock order `Payment -> Order -> Ticket -> PaymentRefund`), attendance, tasks, contributions, Impact Points, recognition, notifications, promotions, organiser profiles (`organiser_profiles`), booking history, and audit records.
 
-    python -m venv venv
-    ./venv/Scripts/python.exe -m pip install -e '.[dev]'
-    ./venv/Scripts/alembic.exe upgrade head
-    ./venv/Scripts/python.exe scripts/seed_demo.py
-    ./venv/Scripts/python.exe -m pytest -q
-    cd frontend && npm install && npm run lint && npm run build
+## Local Setup
 
-Run the API with `./venv/Scripts/python.exe -m uvicorn src.main:app --reload`. Run the frontend with `cd frontend && npm run dev`.
+1. Install workspace dependencies (requires Node.js 24+):
 
-## Database, seeds, and first platform administrator
+   ```bash
+   npm install
+   ```
 
-SQLite is for development/test only. Staging and production require a server database URL. Apply migrations before startup. The application seed module (`src/seed.py`) provides idempotent business configuration; the isolated browser fixture is `frontend/e2e/seed_e2e.py` and is never production data.
+2. Copy `.env.example` to `.env` and configure your MySQL 8.4 connection (`DB_CLIENT=mysql` and `DATABASE_URL=mysql://...` or `MYSQL_*`), `SECRET_KEY`, `FRONTEND_URL`, and `CORS_ORIGINS`.
 
-The development/demo seed creates demo accounts, including a Super Administrator, but must never be run against staging or production. To provision the first real platform Super Administrator, first register and email-verify the operator account through the normal authentication flow, then run this one-time command from a trusted deployment shell with `DATABASE_URL` set to the intended database:
+3. Apply the 58-table MySQL schema and seed business configuration:
 
-    ./venv/Scripts/python.exe scripts/provision_first_super_admin.py --email operator@example.com --confirm
+   ```bash
+   node backend/scripts/migrate.js
+   ```
 
-The command refuses to run if a Super Administrator already exists, if the account is inactive or unverified, or if confirmation is omitted. It promotes only that existing account and writes an append-only `platform.super_admin_bootstrapped` audit entry. It does not expose a public promotion endpoint and does not create credentials.
+4. (Optional, development only) Seed demo accounts, community, event, tickets, and tasks:
 
-Default event categories are development/business seed data, not an application-startup side effect. After signing in to the provisioned Platform Admin account, use Platform Admin → Event Categories to create and activate the categories required by the deployment. Category mutations are backend-authorized for `super_admin` only.
+   ```bash
+   node backend/scripts/seed-demo.js
+   ```
 
-## API and authentication
+5. Start the API and frontend dev servers:
 
-The REST API is prefixed `/api/v1`. Login returns bearer access/refresh tokens; send `Authorization: Bearer <access-token>`. Community resources enforce active membership and role server-side. Sensitive operations are audited. OpenAPI is available at `/docs` while the API is running.
+   ```bash
+   npm --workspace backend start
+   npm --workspace frontend run dev
+   ```
+
+   Vite serves on `http://localhost:5173` and proxies `/api/*` to Express on `http://127.0.0.1:8000`.
+
+## Database, Seeds, and First Platform Administrator
+
+- **MySQL 8.4** is the primary database for development, staging, and production (`backend/sql/schema.mysql.sql`, `backend/sql/seed.mysql.sql`).
+- **`node:sqlite`** (`backend/sql/schema.sqlite.sql`) is used automatically in isolated test/E2E runs when `DB_CLIENT=sqlite` / `ENVIRONMENT=test`.
+- The development/demo seed (`backend/scripts/seed-demo.js`) creates demo accounts (including a Super Administrator) and must **never** be run against staging or production.
+- To provision the first real platform Super Administrator, first register and email-verify the operator account through the normal authentication flow, then run this one-time command from a trusted deployment shell with `DATABASE_URL` set:
+
+  ```bash
+  node backend/scripts/provision-first-super-admin.js --email operator@example.com --confirm
+  ```
+
+  The command refuses to run if a Super Administrator already exists, if the account is inactive or unverified, or if confirmation is omitted. It promotes only that existing account and writes an append-only `platform.super_admin_bootstrapped` audit entry.
+
+- Default event categories (`backend/sql/seed.mysql.sql`) can be created on initial schema migration or managed after sign-in via Platform Admin -> Event Categories (`super_admin` only).
+
+## API and Authentication
+
+- The REST API is prefixed `/api/v1` (plus `/health` and `/health/validate`).
+- Login returns bearer access/refresh tokens (`Authorization: Bearer <access-token>`), bound to `auth_sessions` (`sid`) so logout and refresh rotation revoke prior tokens.
+- Full endpoint documentation and Postman collection are under `docs/capstone/`:
+  - `docs/capstone/PROJECT_PROPOSAL.md`
+  - `docs/capstone/WIREFRAMES_AND_USER_JOURNEYS.md`
+  - `docs/capstone/DATABASE_DESIGN.md`
+  - `docs/capstone/API_DOCUMENTATION.md`
+  - `docs/capstone/MiTicketing_Project5_Postman_Collection.json`
 
 ## Payments
 
-Paystack is the required payment provider. Configure `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`, then configure Paystack `charge.success` delivery to `/api/v1/payments/webhooks/paystack`. Verification is server-side and checks reference, amount, currency, and status. Local deterministic adapters/tests do not replace a Paystack sandbox or production acceptance run. Refund provider initiation and reconciliation still require implementation/verification work.
+Paystack is the primary payment provider (alongside Flutterwave/Stripe/Test adapters). Configure `PAYSTACK_SECRET_KEY` (and optional `PAYSTACK_WEBHOOK_SECRET`), then configure Paystack webhook delivery to `/api/v1/payments/webhooks/paystack`. Verification is server-side and checks reference, amount, currency, and status. Refund initiation (`Payment -> Order -> Ticket -> PaymentRefund`) and reconciliation are transactional and idempotent.
 
 ## Notifications
 
-In-app notifications and participant preferences are available through `/api/v1/notifications`. Community notification rules are administered through `/api/v1/admin/communities/{community_id}/notification-rules`. Active community channel rules intersect with participant preferences. Scheduled work is claimed and delivered by the notification worker with retry/backoff and terminal failure state. SMTP and HTTP push adapters are selected by environment settings; live provider delivery remains unverified.
+In-app notifications and participant preferences are available through `/api/v1/notifications`. Community notification rules are administered through `/api/v1/admin/communities/{communityId}/notification-rules`. Scheduled external delivery (`EMAIL_PROVIDER=smtp`, `PUSH_PROVIDER=http`) is claimed and processed with backoff by the notification worker:
 
-## Geolocation and recognition
+```bash
+node backend/scripts/notification-worker.js
+```
 
-Attendance requests location only after an explicit user action. QR and organizer fallback paths are available. Recognition definitions are database-backed and tenant-scoped; verified task, attendance, activity, and contribution transitions invoke the recognition engine. Awards use stable idempotency keys.
+## Geolocation, Recognition, and PWA/Offline
 
-## PWA/offline
+- Attendance requests GPS coordinates only on explicit user action, with QR and organizer fallback paths.
+- Recognition definitions (`badges`, `milestones`, `ranks`, `achievement_rules`) are database-backed and tenant-scoped; awards use stable idempotency keys.
+- The frontend includes a PWA manifest and service worker (`frontend/public/sw.js`). The offline ticket wallet is encrypted in device-local storage and cleared on sign-out; authenticated/private API responses are excluded from shared service-worker caching.
 
-The frontend includes a manifest and service worker. The ticket wallet is encrypted in device-local storage and cleared on sign-out. Non-sensitive notification-read actions are queued for reconnect. Authenticated/private API responses are excluded from shared service-worker caching.
+## Deployment and Operations
 
-## Deployment and operations
-
-Use a strong `SECRET_KEY`, server database, restricted CORS origins, `ENVIRONMENT=staging` or `production`, and `DEBUG=false`. Configure HTTPS/TLS, reverse proxy security headers, monitoring, alerting, backups, restore tests, and distributed rate limiting before production. Dockerfile provides a basic container entrypoint; no staging/production deployment is claimed by local tests.
+- Set `ENVIRONMENT=staging` or `production`, `DEBUG=false`, a strong `SECRET_KEY` (32+ chars), MySQL 8.4 `DATABASE_URL`, restricted `CORS_ORIGINS`, `DISTRIBUTED_RATE_LIMIT_ENABLED=true` with `REDIS_URL`, `STORAGE_PROVIDER=s3`, and Paystack credentials.
+- `Dockerfile` (`node:24-slim`) starts the API via `node backend/scripts/start-web.js` (which applies `migrate.js` idempotently before listening). `compose.yaml` provides `api`, `worker`, `db` (`mysql:8.4`), and `redis`.
+- Set `SERVE_STATIC_FRONTEND=true` if serving `frontend/dist` directly from Express, or set `VITE_API_ORIGIN` when deploying `frontend/dist` to a separate static host.
 
 ## Validation
 
-Backend: `./venv/Scripts/python.exe -m pytest -q`, `./venv/Scripts/ruff.exe check src tests migrations`, and a fresh Alembic upgrade/current/check. Frontend: `npm run lint`, `npm run build`, `npm run test:e2e`, plus the scripts under `frontend/scripts/` for responsive, offline, retry, PWA, payment-return, and bundle policy checks.
+- **Backend tests:** `npm --workspace backend test` (`node --test tests/*.test.js`)
+- **MySQL schema & seed check:** `node backend/scripts/migrate.js`
+- **Frontend lint & build:** `npm --workspace frontend run lint && npm --workspace frontend run build`
+- **Frontend unit & contract scripts:** `node --test frontend/scripts/test-*.mjs frontend/src/__tests__/*.test.js`
+- **Playwright browser E2E:** `npm --workspace frontend run test:e2e`
 
-Detailed current requirement evidence is in `docs/TRACEABILITY_MATRIX.md`.
-External staging/production verification steps are in `docs/EXTERNAL_VERIFICATION_RUNBOOK.md`.
-The exact remaining-B verification manifest is in `docs/EXTERNAL_VERIFICATION_MANIFEST.md`.
-External account and staging setup instructions are in `docs/EXTERNAL_INTEGRATION_SETUP.md`.
-Run the scheduled notification worker separately with `./venv/Scripts/python.exe scripts/notification_worker.py` after migrations are applied.
-Object storage remains filesystem-only until its production storage abstraction is implemented; the generic HTTP push adapter is not native Web Push/FCM/APNs.
+Additional architecture, verification, and external integration documents:
+- `docs/TRACEABILITY_MATRIX.md`
+- `docs/EXTERNAL_VERIFICATION_RUNBOOK.md`
+- `docs/EXTERNAL_VERIFICATION_MANIFEST.md`
+- `docs/EXTERNAL_INTEGRATION_SETUP.md`

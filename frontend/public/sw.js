@@ -1,6 +1,6 @@
-const CACHE = 'tickvendor-shell-v7';
-const CACHE_PREFIX = 'tickvendor-shell-';
-const LEGACY_CACHE_PREFIX = 'tickeven-shell-';
+const CACHE = 'miticketing-shell-v8';
+const CACHE_PREFIX = 'miticketing-shell-';
+const LEGACY_CACHE_PREFIXES = ['tickvendor-shell-', 'tickeven-shell-'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -16,7 +16,7 @@ self.addEventListener('activate', event => {
       .then(keys => Promise.all(
         keys
           .filter(key => (
-            key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_CACHE_PREFIX)
+            key.startsWith(CACHE_PREFIX) || LEGACY_CACHE_PREFIXES.some(prefix => key.startsWith(prefix))
           ) && key !== CACHE)
           .map(key => caches.delete(key)),
       ))

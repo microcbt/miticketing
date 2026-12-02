@@ -1,1 +1,0 @@
-"""TickVendor backend package."""

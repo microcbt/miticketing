@@ -1,17 +1,19 @@
-# TICK EVEN — COMPLETE PRODUCT & ENGINEERING SPECIFICATION
+# MITICKETING (MICRO IMPACTS TICKETING) — COMPLETE PRODUCT & ENGINEERING SPECIFICATION
 
 ## AI CODING AGENT MASTER PROMPT
 
 You are a senior product architect, UX engineer, full-stack software engineer, security engineer, and DevOps engineer.
 
-Build a complete, production-ready web application called **TickVendor**.
+Build a complete, production-ready web application called **MiTicketing**.
 
-**Brand:** TickVendor
+**Brand:** MiTicketing (Micro Impacts Ticketing; short name MIT)
+**Tagline:** Every Ripple Counts.
+**Brand promise:** Every event, every member, every contribution and every impact matters.
 **Domain:** tickvendor.com
 **Core positioning:** Ticketing + Events + Community Engagement
 **Core idea:** Discover. Attend. Participate. Achieve.
 
-TickVendor is a lightweight event ticketing, event management, attendance verification, community engagement, contribution, milestone, rank, and badge platform.
+MiTicketing is a lightweight event ticketing, event management, attendance verification, community engagement, contribution, milestone, rank, and badge platform.
 
 The platform must be designed as **one coherent ecosystem**, not as separate applications.
 
@@ -19,7 +21,7 @@ The platform must be designed as **one coherent ecosystem**, not as separate app
 
 # 1. PRODUCT VISION
 
-TickVendor allows people and organizations to:
+MiTicketing allows people and organizations to:
 
 * Discover events
 * Create and manage events
@@ -62,17 +64,22 @@ The platform should work for:
 
 # 2. BRAND CONCEPT
 
-TickVendor represents:
+MiTicketing (Micro Impacts Ticketing) represents:
 
-**Tick + Events**
+**Micro Impacts + Ticketing**
 
-and can be interpreted as:
+A unified platform that records, measures and recognises every member's participation, effort and contribution, turning individual actions into measurable collective impact. Every member's activity creates a measurable ripple:
 
-**Tick Events / Ticketing Events / Tickets + Events**
+* Attending an event earns participation records.
+* Volunteering records hours contributed.
+* Completing a training programme records achievements.
+* Organising an event records leadership contributions.
+* Mentoring someone records knowledge-sharing contributions.
+* Participating in community projects records impact.
 
 The product philosophy is:
 
-> **Every action counts.**
+> **Every Ripple Counts.** Every event, every member, every contribution and every impact matters.
 
 The core engagement loop is:
 
@@ -1498,7 +1505,7 @@ Do not cache sensitive information insecurely.
 
 # 49. PWA
 
-Make TickVendor installable as a Progressive Web App.
+Make MiTicketing installable as a Progressive Web App.
 
 Include:
 
@@ -1891,11 +1898,11 @@ Do not overuse gradients, shadows or animations.
 
 Create a modern identity around the name:
 
-**TickVendor**
+**MiTicketing** — Micro Impacts Ticketing. Tagline: **Every Ripple Counts.**
 
 Possible visual concept:
 
-A check/tick integrated into an event/ticket shape.
+A ticket shape carrying concentric ripple rings (each member action creates a measurable ripple). The original check/tick concept is superseded by the 2026-12-02 rebrand; colours are unchanged.
 
 The logo should work as:
 
@@ -1969,7 +1976,7 @@ Financial contribution is only one dimension.
 
 # 69. IMPORTANT PRODUCT PRINCIPLE
 
-Do not turn TickVendor into a complicated gamification platform.
+Do not turn MiTicketing into a complicated gamification platform.
 
 The purpose of the achievement system is:
 
@@ -2366,7 +2373,7 @@ If any of these journeys is unnecessarily complicated, simplify the UX.
 
 # FINAL PRODUCT STATEMENT
 
-Build TickVendor as a lightweight, scalable platform where:
+Build MiTicketing as a lightweight, scalable platform where:
 
 > **Tickets bring people to events.**
 >

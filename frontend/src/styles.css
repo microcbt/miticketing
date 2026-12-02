@@ -1,5 +1,5 @@
 /* ============================================================
-   TickVendor Design System — Global Styles
+   MiTicketing Design System — Global Styles
    ============================================================ */
 
 /* --- Reset & Base ------------------------------------------ */
@@ -618,6 +618,15 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
   gap: .5rem;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.brand-copy { display: grid; line-height: 1.05; }
+.brand-tagline {
+  font-size: .6rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--tv-muted);
 }
 
 .brand-logo {
@@ -1373,6 +1382,39 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
   scroll-margin-top: 5rem;
 }
 
+.public-ripples {
+  width: min(100%, 72rem);
+  margin-inline: auto;
+  padding: 2rem 1rem 0;
+}
+.public-ripples h2 {
+  margin: 0 0 1rem;
+  color: #103f36;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+.public-ripple-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: .75rem;
+}
+.public-ripple-list li {
+  display: grid;
+  gap: .25rem;
+  padding: .9rem 1rem;
+  border: 1px solid var(--tv-border);
+  border-left: 4px solid #f4cf60;
+  border-radius: .65rem;
+  background: var(--tv-surface);
+}
+.public-ripple-list strong { color: #103f36; font-size: .95rem; }
+.public-ripple-list span { color: #60776f; font-size: .875rem; }
+
 /* --- Ticket detail, benefits and redemption ----------------- */
 .panel-head {
   display: flex;
@@ -1754,3 +1796,8 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
     scroll-behavior: auto !important;
   }
 }
+
+@media (max-width: 420px) {
+  .brand-tagline { display: none; }
+}
+

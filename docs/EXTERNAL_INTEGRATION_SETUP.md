@@ -1,11 +1,11 @@
-# TickVendor external integration readiness
+# MiTicketing external integration readiness
 
 This repository is locally ready for credential-backed staging verification. Secrets belong in the deployment platform secret store, never Git or chat.
 
 Paystack
 - `x-paystack-signature` is HMAC-SHA512 of the raw request body using `PAYSTACK_SECRET_KEY` by default.
 - `PAYSTACK_WEBHOOK_SECRET` is only an optional internal override; Paystack does not issue a separate signing credential.
-- Initialization supplies `${FRONTEND_URL}/payment/return`. The return page reads only TickVendor's local `payment_id` and polls the authenticated backend record; provider query parameters never prove success.
+- Initialization supplies `${FRONTEND_URL}/payment/return`. The return page reads only MiTicketing's local `payment_id` and polls the authenticated backend record; provider query parameters never prove success.
 - Refund initiation calls Paystack `POST /refund`. Local payment/order/ticket status changes only after provider status is `success`; pending initiation is stored safely for replay.
 - Reconciliation compares provider reference, amount, currency, and status, records an audit event, and never silently corrects a mismatch.
 
@@ -18,7 +18,7 @@ Object storage
 
 Push
 - The specification requires push notifications but does not mandate Web Push, FCM, or APNs.
-- TickVendor therefore uses a generic HTTPS gateway contract: `POST PUSH_ENDPOINT` with `user_id`, `title`, `body`, and `data`, plus optional bearer authentication.
+- MiTicketing therefore uses a generic HTTPS gateway contract: `POST PUSH_ENDPOINT` with `user_id`, `title`, `body`, and `data`, plus optional bearer authentication.
 - The gateway owns subscription/device-token resolution. Direct browser/mobile subscription management is not claimed.
 
 Monitoring

@@ -1,4 +1,4 @@
-# TickVendor external verification manifest
+# MiTicketing external verification manifest
 
 The remaining 132 B rows in `docs/TRACEABILITY_MATRIX.md` classify as L1=73, L2=48, E1=2, E2=9. The current local pass exhausted L1/L2 evidence that could be safely established without inventing coverage; remaining B rows are retained where requirement-specific or external/deployed evidence is still incomplete.
 

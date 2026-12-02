@@ -1,25 +1,39 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { rolldown } from 'rolldown';
 
-const source = await readFile(new URL('../src/geolocation.ts', import.meta.url), 'utf8');
-const javascript = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const geoPath = fileURLToPath(new URL('../src/geolocation.js', import.meta.url));
+const bundle = await rolldown({
+  input: geoPath,
+  external: () => true,
+});
+const { output } = await bundle.generate({ format: 'cjs', exports: 'named' });
+await bundle.close();
+const javascript = output[0].code;
+
 function load(readings) {
   let calls = 0;
   const context = {
-    exports: {}, require: () => ({ locationErrorMessage: e => `Location error ${e.code}` }),
-    navigator: { geolocation: { getCurrentPosition(success, failure, options) {
-      assert.equal(options.enableHighAccuracy, true);
-      assert.equal(options.maximumAge, 0);
-      const next = readings[calls++];
-      if (typeof next === 'number') success({ coords: { latitude: 6.44, longitude: 7.49, accuracy: next } });
-      else failure(next);
-    } } }, window: { setTimeout: callback => { callback(); return 1; } },
+    exports: {},
+    require: () => ({ locationErrorMessage: e => `Location error ${e.code}` }),
+    navigator: {
+      geolocation: {
+        getCurrentPosition(success, failure, options) {
+          assert.equal(options.enableHighAccuracy, true);
+          assert.equal(options.maximumAge, 0);
+          const next = readings[calls++];
+          if (typeof next === 'number') success({ coords: { latitude: 6.44, longitude: 7.49, accuracy: next } });
+          else failure(next);
+        },
+      },
+    },
+    window: { setTimeout: callback => { callback(); return 1; } },
   };
   vm.runInNewContext(javascript, context);
   return { currentPosition: context.exports.currentPosition, calls: () => calls };
 }
+
 let test = load([800, 240, 12]);
 assert.equal((await test.currentPosition({ targetAccuracy: 100 })).accuracy_meters, 12);
 assert.equal(test.calls(), 3);

@@ -1,5 +1,49 @@
 # TickVendor Build Status
 
+## Platform staff role `ops_admin` — Super-Admin-granted governance access — 2026-12-02
+
+- Added `PlatformRole.OPS_ADMIN` plus `GOVERNANCE_ROLES`, `isGovernanceOfficer`, `requireGovernanceOfficer`, and `isPrivilegedPlatformAccount` in `backend/src/middleware/role.middleware.js`.
+- New Super-Admin-only `PATCH /api/v1/admin/platform/users/:userId/role` (`{ role: 'ops_admin' | 'participant', reason }`) in `backend/src/routes/governance.routes.js` and `backend/src/controllers/governance.controller.js`, backed by `governance.changePlatformRole`: requires an active, email-verified target, blocks self-changes and `super_admin` targets, is idempotent, and writes `platform.role_granted` / `platform.role_revoked` audit records.
+- Governance read/act is now open to `ops_admin`: directory, inspection, history, content/user/community moderation, community application review, and membership activate/deactivate plus `member` <-> `organizer` changes. Assigning community administrators and any community-admin-level membership change stay Super-Admin-only.
+- `moderate` refuses to act on privileged platform accounts (`ops_admin`, `super_admin`) unless the actor is Super Admin; platform configuration (`/admin/*` categories, recognition, promotions, point ceilings, platform user/community listings) stays Super-Admin-only.
+- Frontend: `ProtectedRoute` accepts `requiredPlatformRoles`; `managementNav` exposes the platform workspace to officers through `isPlatformOfficerRole`; `PlatformGovernance` hides configuration sections and admin assignment from `ops_admin`; new `PlatformStaff.jsx` provides the Super-Admin-only grant/revoke screen.
+- Verification: `npm --workspace backend test` 62/62 passed across 16 suites (new `backend/tests/platformRoles.test.js`, 7 tests); `node --test frontend/scripts/test-*.mjs frontend/src/__tests__/*.test.js` 88/88 passed; `npm --workspace frontend run lint` and `npm --workspace frontend run build` passed. No commit, push, or deploy performed.
+
+## Phase 6 Python cleanup & final Node.js/MySQL verification — 2026-12-01
+
+- **Cleanup Executed (User-Authorized)**: Removed obsolete Python runtime, migration, script, and test files (`src/`, `migrations/`, `scripts/`, `tests/`, `legacy_setup/`, `alembic.ini`, `pyproject.toml`, `tickvendor_settings.py`, `frontend/e2e/run_backend.py`, `frontend/e2e/seed_e2e.py`, `frontend/e2e/python-runner.mjs`, `frontend/e2e/__pycache__/`, and `backend/tests/parity.test.js`), while preserving `docs/`, `BUILD_STATUS.md`, and git history. Updated `README.md` and `.pre-commit-config.yaml` for the Node.js/Express + React/Vite JS + MySQL 8.4 architecture.
+- **Post-Cleanup Verification (Zero Active `.py` Files Present)**:
+  - `npm --workspace backend test`: **55/55 passed across 15 suites** (`0` failed, `0` skipped, `142.16s`).
+  - `npm --workspace frontend run lint`: **PASS**.
+  - `npm --workspace frontend run build`: **PASS** (`135` modules, max chunk `react-vendor` `218.22 kB` < `230 kB`).
+  - `node --test frontend/scripts/test-*.mjs frontend/src/__tests__/*.test.js`: **87/87 passed across 6 suites** + 16 script checks.
+  - `npm --workspace frontend run test:e2e`: **33/33 Playwright Chromium tests passed** (`3.8m`, `0` failed, `0` skipped), after scoping `project5-booking-flow.spec.js` heading locator to `exact: true`.
+  - `git diff --check`: **PASS** (working-copy LF→CRLF warnings only).
+- **Remaining External Verification (B)**: Full multi-suite execution directly against `DB_CLIENT=mysql` (beyond the live Railway MySQL `8.4.13` migration + API smoke check) and live Paystack/SMTP/S3/production deployment verification remain external/staging verification outstanding.
+
+## Node.js/Express + React JS migration & TECH4YOUTH Project 5 completion (Phases 2–5) — 2026-12-01
+
+- **Scope & Status**: Completed the approved migration of TickVendor to **Node.js + Express (`backend/`)** with **`mysql2/promise` direct parameterised SQL** and **Vite + React JavaScript (`frontend/`) + `react-router-dom`**, alongside all four **TECH4YOUTH Project 5 Capstone Extensions** and **Section 9 Capstone Deliverables**. Legacy Python files (`src/`, `migrations/`, `tests/`, `pyproject.toml`, `alembic.ini`) remain untouched pending explicit Phase 6 cleanup authorization. Nothing was committed, pushed, or deployed.
+- **Backend (`backend/`)**:
+  - Migrated all 8 TickVendor domains across `routes/`, `controllers/`, `middleware/`, `services/`, and `integrations/` with 58-table MySQL 8.4 schema (`backend/sql/schema.mysql.sql`), `node:sqlite` local test bridge, Zod FastAPI-compatible 422 validation envelopes, `bcryptjs` + HS256 JWT `sid` session revocation, Google OIDC PKCE, `multer`/`sharp` upload sanitization, and `Payment -> Order -> Ticket -> PaymentRefund` lock ordering.
+  - Added Project 5 extensions: `organiser_profiles` (`GET/PUT /api/v1/profiles/organiser/me`, enriched `GET /api/v1/profiles/organizers/:userId`), `DELETE /api/v1/events/:eventId/ticket-types/:ticketTypeId` (`204` unused / `409` with issued tickets), `GET /api/v1/orders/me` (`/reservations/me`) + `GET /api/v1/orders/:orderId`, and `GET/PATCH /api/v1/events/:eventId/bookings` with SQL `COUNT`/`SUM`/`AVG`/`MIN`/`MAX` aggregates.
+  - Fixed `backend/sql/schema.mysql.sql` (`point_rules.active_global_source` changed from `STORED` to `VIRTUAL` generated column so MySQL 8.4 InnoDB permits `FOREIGN KEY (community_id) ... ON DELETE CASCADE`), `backend/src/controllers/attendance.controller.js` (`nullableCoerceNumber` preprocessor and `geofence_radius_meters` in `NULLABLE_CONFIG_FIELDS`), `backend/tests/parity.test.js` (Python driver `db_mod.Base`, `MembershipAccess`, stdout isolation, numeric decimal comparison), and `backend/scripts/run-e2e.js` (isolated E2E rate-limit capacity).
+- **Frontend (`frontend/`)**:
+  - Converted all `.tsx`/`.ts` source, unit tests, scripts, and Playwright specs to `.jsx`/`.js` with `react-router-dom` `<BrowserRouter>` + `<ProtectedRoute>`, preserving Leaflet/Mapbox raster maps, offline encrypted wallet, PWA service worker, and inline password toggle.
+  - Added Project 5 screens: `BookingHistory.jsx` (`/bookings`), `OrganiserProfileEditor.jsx` (`/organiser/profile`), `PublicOrganiserProfile.jsx` (`/organisers/:userId`), `OrganiserEventBookings.jsx` (`/organiser/events/:eventId/bookings`), and ticket-type deletion in `OrganizerEvents.jsx`.
+- **Infrastructure & Capstone Deliverables**:
+  - Updated `.env.example`, `Dockerfile` (`node:24-slim`), `compose.yaml` (`mysql:8.4`), and `.github/workflows/quality.yml` (Node 24 + live `mysql:8.4` service).
+  - Created `docs/capstone/`: `PROJECT_PROPOSAL.md`, `WIREFRAMES_AND_USER_JOURNEYS.md`, `DATABASE_DESIGN.md`, `API_DOCUMENTATION.md`, and `TickVendor_Project5_Postman_Collection.json` (valid JSON).
+- **Locally Executable-Verified (A under `DB_CLIENT=sqlite`)**:
+  - `npm --workspace backend test`: **58/58 passed across 16 suites** (0 failed, 0 skipped, including Python-vs-Node differential `parity.test.js`), `80.87s`.
+  - `npm --workspace frontend run lint`: **PASS** (0 errors).
+  - `npm --workspace frontend run build`: **PASS** (`135` modules, max chunk `react-vendor` `218.22 kB` < `230 kB`).
+  - `node --test frontend/scripts/test-*.mjs frontend/src/__tests__/*.test.js`: **87/87 passed across 6 suites** + all 16 script checks (0 failed, 0 skipped).
+  - `npm --workspace frontend run test:e2e`: **33/33 Playwright Chromium tests passed** (`3.1m`, 0 failed, 0 skipped), including `project5-booking-flow.spec.js`.
+  - `git diff --check`: **PASS** (line-ending notices only).
+- **Verification Outstanding & Live MySQL Evidence**:
+  - **Live Railway MySQL `8.4.13` (`mysql2/promise`)**: `node backend/scripts/migrate.js` applied all **58 tables** + seeded `event_categories` / `point_rules` / `contribution_bands` idempotently; live end-to-end API smoke check passed against Railway MySQL `8.4.13` (`GET /health`, auth register/login, `PUT /profiles/organiser/me`, `GET /profiles/organizers/:userId`, event create/publish, ticket-type create/delete, `FOR UPDATE` order reservation, `GET /orders/me`, `GET /events/:eventId/bookings` SQL aggregates, and `PATCH` booking cancel, followed by smoke-row cleanup). Full 16-suite `backend/tests/*.test.js` (`58/58`) and 33-test Playwright suite ran against `DB_CLIENT=sqlite`; full multi-suite run directly against `DB_CLIENT=mysql` and live Paystack/Google/SMTP/S3 provider checks remain **B** alongside gated Phase 6 Python cleanup.
+
 ## Audit continuation checkpoint — 2026-09-29
 
 - Still implementing the three approved remediation batches; nothing committed,

@@ -15,7 +15,7 @@ const caches = {
       async put(request) { stored.push(new URL(request.url).pathname); },
     };
   },
-  async keys() { return ['tickvendor-shell-v1', 'tickeven-shell-v2', 'other-application-cache']; },
+  async keys() { return ['miticketing-shell-v1', 'tickvendor-shell-v7', 'tickeven-shell-v2', 'other-application-cache']; },
   async delete(key) { deleted.push(key); },
   async match(request) { return cachedResponses.get(typeof request === 'string' ? request : request.url); },
 };
@@ -40,7 +40,7 @@ async function dispatch(type, request) {
 }
 
 await dispatch('activate');
-assert.deepEqual(deleted, ['tickvendor-shell-v1', 'tickeven-shell-v2'], 'activation must remove legacy TickEven caches and preserve caches owned by other applications');
+assert.deepEqual(deleted, ['miticketing-shell-v1', 'tickvendor-shell-v7', 'tickeven-shell-v2'], 'activation must remove legacy TickVendor/TickEven caches and preserve caches owned by other applications');
 
 await dispatch('fetch', {method: 'GET', url: 'https://tickvendor.test/api/v1/events?search=tech'});
 await new Promise(resolve => setTimeout(resolve, 0));

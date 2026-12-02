@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {decryptTickets, encryptTickets} from '../src/offlineTickets.ts';
+import {decryptTickets, encryptTickets} from '../src/offlineTickets.js';
 
 const tickets = [{public_id:'TICKET-1',qr_token:'secret-qr-token',status:'active'}];
 const key = await webcrypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
