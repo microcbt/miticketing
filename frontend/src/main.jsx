@@ -926,11 +926,19 @@ function AppRoutes() {
     }
   }, [workspace, view, permittedView, location.pathname, navigate]);
 
-  // Service worker + install prompt
+  // Service worker + install prompt (disable SW in Vite dev server so HMR & dep optimization never cache-collide)
   useEffect(() => {
     const handler = (event) => { event.preventDefault(); setInstallPrompt(event); };
     window.addEventListener('beforeinstallprompt', handler);
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) {
+      if (import.meta.env.DEV) {
+        navigator.serviceWorker.getRegistrations()
+          .then(regs => Promise.all(regs.map(r => r.unregister())))
+          .catch(() => {});
+      } else {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+    }
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 

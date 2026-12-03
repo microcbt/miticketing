@@ -56,4 +56,9 @@ for (const path of ['/api/v1/events', '/api/v1/events/private-event/attendance/r
 await dispatch('fetch', {method:'GET', url:'https://tickvendor.test/api/v1/events/private-event'});
 assert.deepEqual(stored, ['/api/v1/events'], 'authenticated discovery and all private event descendants must bypass the shared cache');
 
+for (const devPath of ['/src/main.jsx', '/@vite/client', '/node_modules/.vite/deps/react.js?v=123']) {
+  await dispatch('fetch', {method: 'GET', url: `https://tickvendor.test${devPath}`});
+}
+assert.deepEqual(stored, ['/api/v1/events'], 'Vite dev module transforms and pre-bundled deps must never enter the service-worker cache');
+
 console.log('service-worker cache policy passed');

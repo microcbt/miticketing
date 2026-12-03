@@ -1,4 +1,4 @@
-const CACHE = 'miticketing-shell-v8';
+const CACHE = 'miticketing-shell-v9';
 const CACHE_PREFIX = 'miticketing-shell-';
 const LEGACY_CACHE_PREFIXES = ['tickvendor-shell-', 'tickeven-shell-'];
 
@@ -52,6 +52,15 @@ self.addEventListener('fetch', event => {
   // Never intercept authenticated or mutating API traffic. In particular, an application route
   // must not turn a relative API request into the static site's index.html with a misleading 200.
   if (url.pathname.startsWith('/api/')) return;
+
+  // Never intercept or cache Vite dev-server module transforms or dependency pre-bundles.
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return;
+  }
 
   // HTML navigation must be network-first so a deployment cannot leave visitors running an old
   // index that points at retired hashed bundles. The cached shell remains an offline fallback.

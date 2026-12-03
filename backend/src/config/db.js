@@ -387,6 +387,8 @@ function createMysqlAdapter(config) {
     waitForConnections: true,
     connectionLimit: config.connectionLimit || 10,
     maxPreparedStatements: config.maxPreparedStatements || 256,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     timezone: 'Z',
     decimalNumbers: false,
     multipleStatements: false,
