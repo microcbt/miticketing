@@ -1,5 +1,10 @@
 # MiTicketing Build Status
 
+## Public landing hero copy update — 2026-12-03
+
+- Updated the public landing hero description in `frontend/src/main.jsx` (`PublicShell`) from `MiTicketing records, measures and recognises your participation...` to `Micro Impact Ticketing records, measures and recognises your participation...` (user-requested copy change), and added contract assertions in `frontend/scripts/test-pwa-install.mjs`.
+- **Locally Executable-Verified (A)**: `npm --workspace frontend run lint` (**PASS**), `node frontend/scripts/test-pwa-install.mjs` (**PASS**), `npm --workspace frontend run build` (**PASS**, `136` modules), `node frontend/scripts/test-bundle-size.mjs` (**PASS**), and `git diff --check` (**PASS**). Deployed frontend visual verification remains external/staging verification outstanding (**B**).
+
 ## Post-`b897cca` full-code review remediation & E2E verification — 2026-12-02
 
 - **Branch alignment**: Fast-forwarded local `main` to `miticketing/main` (`b897cca`) and set upstream tracking to `miticketing/main`, preserving untracked `review.md`. Nothing committed, pushed, or deployed.

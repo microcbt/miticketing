@@ -19,6 +19,8 @@ assert.match(html, /rel="icon".*miticketing-icon-v1-32.png/);
 
 const app = await readFile(new URL('../src/main.jsx', import.meta.url), 'utf8');
 assert.match(app, /beforeinstallprompt/);
+assert.match(app, /Micro Impact Ticketing records, measures and recognises your participation/);
+assert.doesNotMatch(app, /MiTicketing records, measures and recognises your participation/);
 const shell = await readFile(new URL('../src/AppShell.jsx', import.meta.url), 'utf8');
 assert.match(shell, /Install MiTicketing/);
 assert.match(app, /prompt\(\)/);

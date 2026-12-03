@@ -762,7 +762,7 @@ function PublicShell({ children, onSignIn }) {
           <div className="public-hero-copy">
             <p className="public-kicker"><span aria-hidden="true" />Micro Impacts Ticketing</p>
             <h1 id="public-hero-title">Every ripple<br /><em>counts.</em></h1>
-            <p>Every event, every member, every contribution and every impact matters. MiTicketing records, measures and recognises your participation, turning individual actions into measurable collective impact.</p>
+            <p>Every event, every member, every contribution and every impact matters. Micro Impact Ticketing records, measures and recognises your participation, turning individual actions into measurable collective impact.</p>
             <button className="public-hero-action" onClick={discover}>Explore events <span aria-hidden="true">→</span></button>
           </div>
           <div className="public-pass-stage" aria-hidden="true">
