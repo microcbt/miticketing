@@ -106,6 +106,9 @@ export function loadEnv(overrides = {}) {
     mysqlUser: raw.MYSQL_USER || 'miticketing',
     mysqlPassword: raw.MYSQL_PASSWORD || '',
     mysqlDatabase: raw.MYSQL_DATABASE || 'miticketing',
+    mysqlSsl: parseBool(raw.MYSQL_SSL, false),
+    mysqlSslRejectUnauthorized: parseBool(raw.MYSQL_SSL_REJECT_UNAUTHORIZED, true),
+    mysqlSslCa: raw.MYSQL_SSL_CA ? String(raw.MYSQL_SSL_CA).replace(/\\n/g, '\n') : null,
 
     secretKey: raw.SECRET_KEY || 'miticketing-development-only-secret',
     accessTokenExpireMinutes: parseIntBounded(

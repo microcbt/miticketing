@@ -314,21 +314,30 @@ describe('M2c Payments, Idempotency, Cancellation, Reconciliation & Webhook HMAC
     );
     assert.throws(() => flw.verifyWebhook(Buffer.from('{}'), 'bad'));
 
-    const stripe = new StripeProvider('sk_stripe', 'whsec_stripe');
+    const stripe = new StripeProvider('sk_stripe', 'whsec_stripe', 'https://miticketing.example');
     const rawStripe = Buffer.from(
       JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_1' } } }),
       'utf8'
     );
-    const ts = '1700000000';
+    const ts = String(Math.floor(Date.now() / 1000));
     const v1 = crypto
       .createHmac('sha256', 'whsec_stripe')
       .update(Buffer.concat([Buffer.from(`${ts}.`, 'utf8'), rawStripe]))
       .digest('hex');
     assert.equal(
-      stripe.verifyWebhook(rawStripe, `t=${ts},v1=${v1}`).provider_reference,
+      stripe.verifyWebhook(rawStripe, `t=${ts},v1=deadbeef,v1=${v1}`).provider_reference,
       'cs_1'
     );
     assert.throws(() => stripe.verifyWebhook(rawStripe, `t=${ts},v1=wrong`));
+    const staleTs = '1700000000';
+    const staleV1 = crypto
+      .createHmac('sha256', 'whsec_stripe')
+      .update(Buffer.concat([Buffer.from(`${staleTs}.`, 'utf8'), rawStripe]))
+      .digest('hex');
+    assert.throws(
+      () => stripe.verifyWebhook(rawStripe, `t=${staleTs},v1=${staleV1}`),
+      /outside tolerance/
+    );
   });
 
   it('verifies Express rawBody Paystack HMAC end-to-end when PaystackProvider is active on app.locals', async () => {

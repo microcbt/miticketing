@@ -27,7 +27,8 @@ export function getPaymentProvider(config = env) {
   if (config.paymentProvider === 'stripe') {
     return new StripeProvider(
       config.stripeSecretKey || '',
-      config.stripeWebhookSecret || null
+      config.stripeWebhookSecret || null,
+      config.frontendUrl || config.canonicalUrl
     );
   }
   throw new HttpError(503, 'Payment provider is not configured');

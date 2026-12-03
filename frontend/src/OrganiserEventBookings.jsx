@@ -59,6 +59,9 @@ export function OrganiserEventBookings({ token, eventId: propEventId }) {
       if (appliedSearch) qs.set('q', appliedSearch);
 
       const data = await apiJson(`events/${encodeURIComponent(eventId)}/bookings?${qs.toString()}`, {}, liveToken());
+      if (data.event) {
+        setEvent((prev) => prev || data.event);
+      }
       setBookings(data.items || []);
       setSummary(data.summary || null);
       setTotal(Number(data.total || 0));

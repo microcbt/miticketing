@@ -39,10 +39,14 @@ export function runWithRequestId(requestId, fn) {
 
 export function redactUrl(url) {
   if (typeof url !== 'string') return url;
-  if (url.includes('/auth/') && url.includes('?')) {
-    return `${url.split('?')[0]}?[REDACTED]`;
+  const redactedTransfers = url.replace(
+    /(\/tickets\/transfers\/)[^/?#]+/gi,
+    '$1[REDACTED]'
+  );
+  if (redactedTransfers.includes('/auth/') && redactedTransfers.includes('?')) {
+    return `${redactedTransfers.split('?')[0]}?[REDACTED]`;
   }
-  return url;
+  return redactedTransfers;
 }
 
 export function redact(value, key = null) {
@@ -93,6 +97,36 @@ export function log(level, loggerName, message, extra = {}, config = env) {
   }
 }
 
+function deliverMetrics(payload, config = env) {
+  if (!config.metricsEndpoint) return;
+  const headers = { 'Content-Type': 'application/json' };
+  if (config.monitoringApiToken) {
+    headers.Authorization = `Bearer ${config.monitoringApiToken}`;
+  }
+  fetch(config.metricsEndpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(redact(payload)),
+    signal: AbortSignal.timeout(3000),
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    })
+    .catch((err) => {
+      log(
+        'WARNING',
+        'miticketing.monitoring',
+        {
+          event: 'monitoring_delivery_failed',
+          request_id: getRequestId(),
+          exception_type: err?.name || 'Error',
+        },
+        {},
+        config
+      );
+    });
+}
+
 export function emit(event, fields = {}, config = env) {
   const payload = {
     event,
@@ -100,38 +134,19 @@ export function emit(event, fields = {}, config = env) {
     ...fields,
   };
   log('INFO', 'miticketing.monitoring', payload, {}, config);
-  if (config.metricsEndpoint) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (config.monitoringApiToken) {
-      headers.Authorization = `Bearer ${config.monitoringApiToken}`;
-    }
-    fetch(config.metricsEndpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(redact(payload)),
-      signal: AbortSignal.timeout(3000),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      })
-      .catch((err) => {
-        log('WARNING', 'miticketing.monitoring', {
-          event: 'monitoring_delivery_failed',
-          request_id: getRequestId(),
-          exception_type: err?.name || 'Error',
-        }, {}, config);
-      });
-  }
+  deliverMetrics(payload, config);
 }
 
 export function captureException(err, fields = {}, config = env) {
   const payload = {
+    event: 'exception',
+    request_id: getRequestId(),
     exception_type: err?.name || 'Error',
     ...fields,
   };
-  log('ERROR', 'miticketing.monitoring', { event: 'exception', ...payload }, {}, config);
+  log('ERROR', 'miticketing.monitoring', payload, {}, config);
   try {
-    emit('exception', payload, config);
+    deliverMetrics(payload, config);
   } catch {
     log('WARNING', 'miticketing.monitoring', { event: 'monitoring_delivery_failed' }, {}, config);
   }

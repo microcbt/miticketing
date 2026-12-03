@@ -24,8 +24,10 @@ venv/
 *.sqlite
 *.sqlite3
 
-# Logs and runtime files
+# Logs, uploads, and runtime files
 logs/
+uploads/
+backend/uploads/
 *.log
 *.pid
 

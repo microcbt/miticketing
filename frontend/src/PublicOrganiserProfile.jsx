@@ -3,6 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { apiJson, ApiError, getLiveToken } from './api';
 import { EmptyState } from './AppShell';
 
+function safeHttpUrl(value) {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function PublicOrganiserProfile({ token }) {
   const { userId } = useParams();
   const navigate = useNavigate();
@@ -47,10 +57,16 @@ export function PublicOrganiserProfile({ token }) {
   const org = profile.organiser_profile;
   const title = org?.organisation_name || profile.name;
   const bio = org?.bio || profile.description;
-  const logo = org?.logo_url || profile.photo_url;
+  const logo = safeHttpUrl(org?.logo_url) || safeHttpUrl(profile.photo_url);
+  const bannerUrl = safeHttpUrl(org?.banner_url);
+  const websiteUrl = safeHttpUrl(org?.website_url);
   const upcoming = profile.upcoming_events || [];
   const past = profile.past_events || [];
-  const socialLinks = org?.social_links ? Object.entries(org.social_links).filter(([, v]) => Boolean(v)) : [];
+  const socialLinks = org?.social_links
+    ? Object.entries(org.social_links)
+        .map(([network, rawUrl]) => [network, safeHttpUrl(rawUrl)])
+        .filter(([, url]) => Boolean(url))
+    : [];
 
   return (
     <div>
@@ -58,9 +74,9 @@ export function PublicOrganiserProfile({ token }) {
         ← Back to events
       </button>
 
-      {org?.banner_url && (
+      {bannerUrl && (
         <div style={{ marginBottom: '1rem', borderRadius: 'var(--tv-radius-lg)', overflow: 'hidden', maxHeight: '220px' }}>
-          <img src={org.banner_url} alt={`${title} banner`} style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block' }} />
+          <img src={bannerUrl} alt={`${title} banner`} style={{ width: '100%', height: '220px', objectFit: 'cover', display: 'block' }} />
         </div>
       )}
 
@@ -91,10 +107,10 @@ export function PublicOrganiserProfile({ token }) {
 
         {bio && <p style={{ marginTop: '1rem', whiteSpace: 'pre-line' }}>{bio}</p>}
 
-        {(org?.website_url || org?.contact_email || org?.contact_phone || socialLinks.length > 0) && (
+        {(websiteUrl || org?.contact_email || org?.contact_phone || socialLinks.length > 0) && (
           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1rem', fontSize: '.875rem' }}>
-            {org?.website_url && (
-              <a href={org.website_url} target="_blank" rel="noopener noreferrer">Website</a>
+            {websiteUrl && (
+              <a href={websiteUrl} target="_blank" rel="noopener noreferrer">Website</a>
             )}
             {org?.contact_email && (
               <a href={`mailto:${org.contact_email}`}>{org.contact_email}</a>

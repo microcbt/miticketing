@@ -390,7 +390,13 @@ export async function reconcilePayment(db, payment, provider, actor) {
   if (!order || (order.user_id !== actor.id && actor.role !== 'super_admin')) {
     throw new HttpError(404, 'Payment not found');
   }
-  const verification = await provider.verify(payment.provider_reference);
+  let verification;
+  try {
+    verification = await provider.verify(payment.provider_reference);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, 'Payment provider unavailable during reconciliation');
+  }
   const mismatches = [];
   if (verification.provider_reference !== payment.provider_reference) {
     mismatches.push('reference');

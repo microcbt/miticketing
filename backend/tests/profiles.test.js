@@ -148,6 +148,33 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
     );
     assert.equal(auditCount.cnt, 2);
 
+    // 4b. Reject javascript: / data: XSS URLs on organiser and personal profiles
+    for (const badPayload of [
+      { organisation_name: 'XSS Org', website_url: 'javascript:alert(1)' },
+      { organisation_name: 'XSS Org', logo_url: 'data:text/html,<script>alert(1)</script>' },
+      { organisation_name: 'XSS Org', social_links: { twitter: 'javascript:alert(1)' } },
+    ]) {
+      const badRes = await fetch(`${baseUrl}/api/v1/profiles/organiser/me`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${organiser.token}`,
+        },
+        body: JSON.stringify(badPayload),
+      });
+      assert.equal(badRes.status, 422);
+    }
+
+    const badPhoto = await fetch(`${baseUrl}/api/v1/profiles/me`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${organiser.token}`,
+      },
+      body: JSON.stringify({ photo_url: 'javascript:alert(1)' }),
+    });
+    assert.equal(badPhoto.status, 422);
+
     // 5. Add one public past event, one public upcoming event, and one private community event
     const now = new Date();
     const orgId = crypto.randomUUID();

@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getDb, parseJsonColumn } from '../src/config/db.js';
+import { closeDb, getDb, parseJsonColumn } from '../src/config/db.js';
 import { env as defaultEnv } from '../src/config/env.js';
 import { getEmailSender, getPushSender } from '../src/integrations/notifications/index.js';
 import { audit } from '../src/services/audit.service.js';
 import { notify } from '../src/services/notification.service.js';
+import { generateScheduledNotifications } from '../src/services/notificationScheduler.service.js';
 import { processScheduledNotifications } from '../src/services/notificationWorker.service.js';
 
 async function expirePendingOrdersFallback(db, now = new Date()) {
@@ -142,6 +143,8 @@ export async function runOnce({ db = null, config = defaultEnv, now = new Date()
     await expirePendingOrdersFallback(activeDb, now);
   }
 
+  await generateScheduledNotifications(activeDb, now);
+
   return processScheduledNotifications(activeDb, new ConfiguredSender(activeDb, config), {
     now,
     batchSize: Number(config.notificationWorkerBatchSize || 100),
@@ -150,9 +153,36 @@ export async function runOnce({ db = null, config = defaultEnv, now = new Date()
 
 export async function main() {
   const db = getDb();
-  while (true) {
-    await runOnce({ db, config: defaultEnv });
-    await new Promise((resolve) => setTimeout(resolve, 60_000));
+  let stopping = false;
+  let wake = null;
+
+  const handleSignal = () => {
+    stopping = true;
+    if (wake) wake();
+  };
+  process.on('SIGINT', handleSignal);
+  process.on('SIGTERM', handleSignal);
+
+  try {
+    while (!stopping) {
+      await runOnce({ db, config: defaultEnv });
+      if (stopping) break;
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          wake = null;
+          resolve();
+        }, 60_000);
+        wake = () => {
+          clearTimeout(timer);
+          wake = null;
+          resolve();
+        };
+      });
+    }
+  } finally {
+    process.off('SIGINT', handleSignal);
+    process.off('SIGTERM', handleSignal);
+    await closeDb().catch(() => {});
   }
 }
 

@@ -68,6 +68,7 @@ export class RedisRateLimiter {
       maxRetriesPerRequest: 1,
       lazyConnect: true,
     });
+    this.redis.on('error', () => {});
     this.limit = limit;
     this.windowSeconds = windowSeconds;
   }
@@ -170,12 +171,18 @@ export class RedisLoginAttemptLimiter extends RedisRateLimiter {
   }
 }
 
-export function requestKey(req) {
+export function requestKey(req, depth = 3) {
   const host = getClientIp(req);
-  const fullPath = String(req.originalUrl || req.path || '/').split('?')[0];
+  const fullPath = String(req.originalUrl || req.path || '/')
+    .split('?')[0]
+    .replace(/\/+/g, '/');
   const rawPath = fullPath.replace(/^\/+|\/+$/g, '');
-  const family = rawPath ? rawPath.split('/').slice(0, 3).join('/') : '';
+  const family = rawPath ? rawPath.split('/').slice(0, depth).join('/') : '';
   return `${host}:${family}`;
+}
+
+export function authRequestKey(req) {
+  return requestKey(req, 4);
 }
 
 export function createRateLimiters(config = env) {
@@ -191,16 +198,28 @@ export function createRateLimiters(config = env) {
   };
 }
 
-const defaultLimiters = createRateLimiters(env);
-export const rateLimiter = defaultLimiters.rateLimiter;
-export const authRateLimiter = defaultLimiters.authRateLimiter;
-export const loginAttemptLimiter = defaultLimiters.loginAttemptLimiter;
+export async function closeRateLimiters(limiters) {
+  if (!limiters) return;
+  for (const limiter of [
+    limiters.rateLimiter,
+    limiters.authRateLimiter,
+    limiters.loginAttemptLimiter,
+  ]) {
+    if (limiter && typeof limiter.close === 'function') {
+      await limiter.close();
+    }
+  }
+}
+
+export const rateLimiter = new RateLimiter(60, 60);
+export const authRateLimiter = new RateLimiter(10, 60);
+export const loginAttemptLimiter = new LoginAttemptLimiter(5, 900);
 
 export function authRateLimitMiddleware(limiter = authRateLimiter) {
   return async function checkAuthRateLimit(req, _res, next) {
     try {
       const activeLimiter = req.app?.locals?.authRateLimiter || limiter;
-      await activeLimiter.check(`auth:${requestKey(req)}`);
+      await activeLimiter.check(`auth:${authRequestKey(req)}`);
       next();
     } catch (err) {
       next(err);

@@ -770,7 +770,7 @@ function PublicShell({ children, onSignIn }) {
             <div className="public-pass">
               <span className="public-pass-number">MIT / 001</span>
               <span className="public-pass-label">Your participation pass</span>
-              <strong><span>◎</span> Every ripple<br />counts.</strong>
+              <strong><span>◎</span> Show up.<br />Make it count.</strong>
               <span className="public-pass-divider" />
               <span className="public-pass-steps">Discover&nbsp;&nbsp;&nbsp; Attend&nbsp;&nbsp;&nbsp; Participate&nbsp;&nbsp;&nbsp; Achieve</span>
             </div>
@@ -934,12 +934,29 @@ function AppRoutes() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  // Validate session on mount
+  // Validate session and sync user profile/role on mount or token change
   useEffect(() => {
     if (!session) return;
     const token = getLiveToken() ?? session.access_token;
-    void apiJson('auth/me', {}, token).catch(() => {});
-  }, []);
+    void apiJson('auth/me', {}, token)
+      .then((me) => {
+        if (!me?.id) return;
+        const raw = sessionStorage.getItem('miticketing.session');
+        if (!raw) return;
+        const current = JSON.parse(raw);
+        if (current?.user?.id === me.id) {
+          const changed =
+            current.user.role !== me.role ||
+            current.user.is_email_verified !== me.is_email_verified ||
+            current.user.display_name !== me.display_name ||
+            current.user.username !== me.username;
+          if (changed) {
+            persistSession({ ...current, user: { ...current.user, ...me } });
+          }
+        }
+      })
+      .catch(() => {});
+  }, [session?.access_token]);
 
   // Load managed communities
   useEffect(() => {

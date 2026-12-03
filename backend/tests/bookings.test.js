@@ -356,6 +356,7 @@ describe('M2c Project 5 Bookings & Orders Endpoints', () => {
     const afterConfirmList = await fetch(`${baseUrl}/api/v1/events/${eventId}/bookings`, {
       headers: { Authorization: `Bearer ${organizer.token}` },
     }).then((r) => r.json());
+    assert.equal(afterConfirmList.event.id, eventId);
     assert.equal(afterConfirmList.summary.total_revenue, '300.00');
     assert.equal(afterConfirmList.summary.confirmed_count, 2);
 

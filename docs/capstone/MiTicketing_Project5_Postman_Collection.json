@@ -149,7 +149,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"organisation_name\": \"Lagos Civic Builders\",\n  \"tagline\": \"Verified community events and workshops\",\n  \"bio\": \"Hosting open technology and civic gatherings across Nigeria.\",\n  \"website_url\": \"https://civicbuilders.example.org\",\n  \"contact_email\": \"hello@civicbuilders.example.org\",\n  \"contact_phone\": \"+2348000000000\",\n  \"social_links\": {\n    \"twitter\": \"@civicbuilders\"\n  }\n}"
+              "raw": "{\n  \"organisation_name\": \"Lagos Civic Builders\",\n  \"tagline\": \"Verified community events and workshops\",\n  \"bio\": \"Hosting open technology and civic gatherings across Nigeria.\",\n  \"website_url\": \"https://civicbuilders.example.org\",\n  \"contact_email\": \"hello@civicbuilders.example.org\",\n  \"contact_phone\": \"+2348000000000\",\n  \"social_links\": {\n    \"twitter\": \"https://x.com/civicbuilders\"\n  }\n}"
             },
             "url": "{{baseUrl}}{{apiPrefix}}/profiles/organiser/me"
           }
@@ -394,6 +394,18 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}{{apiPrefix}}/events/{{eventId}}/analytics"
+          }
+        },
+        {
+          "name": "Grant or Revoke Platform Ops Admin Role (Super Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ops_admin\",\n  \"reason\": \"Appointing verified Platform Operation Admin\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/admin/platform/users/{{userId}}/role"
           }
         }
       ]

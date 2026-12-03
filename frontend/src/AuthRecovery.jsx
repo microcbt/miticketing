@@ -3,7 +3,9 @@ import { API_BASE, clearSession } from './api';
 import { PasswordInput } from './PasswordInput';
 import { useRevealFocus } from './RevealFocus';
 
-const returnData = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
+function readReturnParams() {
+  return new URLSearchParams(window.location.hash.slice(1) || window.location.search);
+}
 const proofKey = 'miticketing.google-proof';
 
 export const googleErrors = {
@@ -49,7 +51,7 @@ export function GoogleButton() {
 
 export function PasswordRecovery({ reset = false }) {
   const [email, setEmail] = useState('');
-  const [token] = useState(() => returnData.get('token') || '');
+  const [token] = useState(() => readReturnParams().get('token') || '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,8 +87,8 @@ export function PasswordRecovery({ reset = false }) {
 }
 
 export function GoogleReturn({ onLogin }) {
-  const [grant] = useState(() => returnData.get('grant') || '');
-  const [error, setError] = useState(() => googleErrors[returnData.get('error') || ''] || (!grant ? 'Google sign-in could not be completed. Please start again.' : ''));
+  const [grant] = useState(() => readReturnParams().get('grant') || '');
+  const [error, setError] = useState(() => googleErrors[readReturnParams().get('error') || ''] || (!grant ? 'Google sign-in could not be completed. Please start again.' : ''));
   const [password, setPassword] = useState('');
   const [linking, setLinking] = useState(false);
   const [busy, setBusy] = useState(false);

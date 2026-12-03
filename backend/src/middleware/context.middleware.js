@@ -2,17 +2,23 @@ import crypto from 'node:crypto';
 import { timingSafeEqualStr } from '../utils/crypto.js';
 import { emit, runWithRequestId } from '../utils/logger.js';
 import { requestKey } from './rateLimit.middleware.js';
+import { normalizeReqPath } from './validate.middleware.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
+const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export function createContextMiddleware(config, rateLimiter) {
   return function requestContextMiddleware(req, res, next) {
-    const requestId = req.get('X-Request-ID') || crypto.randomUUID();
+    const rawRequestId = req.get('X-Request-ID');
+    const requestId =
+      rawRequestId && SAFE_REQUEST_ID_RE.test(rawRequestId)
+        ? rawRequestId
+        : crypto.randomUUID();
     req.requestId = requestId;
     const started = performance.now();
 
     runWithRequestId(requestId, async () => {
-      const fullPath = String(req.originalUrl || req.path || '/').split('?')[0];
+      const fullPath = normalizeReqPath(req.originalUrl || req.path || '/');
       const isAuthPath = fullPath.startsWith(`${config.apiV1Prefix}/auth/`);
 
       res.setHeader('X-Request-ID', requestId);
@@ -22,7 +28,7 @@ export function createContextMiddleware(config, rateLimiter) {
         'Referrer-Policy',
         isAuthPath ? 'no-referrer' : 'strict-origin-when-cross-origin'
       );
-      if (req.get('Authorization') || isAuthPath) {
+      if (req.get('Authorization') || req.get('Cookie') || isAuthPath) {
         res.setHeader('Cache-Control', 'no-store');
       }
       res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self)');

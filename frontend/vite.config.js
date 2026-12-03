@@ -11,6 +11,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              debugName: 'vendor-chunks',
               name(moduleId) {
                 if (/node_modules[/\\](react|react-dom|scheduler)[/\\]/.test(moduleId)) {
                   return 'react-vendor';

@@ -43,6 +43,32 @@ function getInputAtPath(container, pathArr) {
   return cursor;
 }
 
+const SENSITIVE_FIELD_NAMES = new Set([
+  'password',
+  'new_password',
+  'current_password',
+  'token',
+  'refresh_token',
+  'access_token',
+  'id_token',
+  'grant',
+  'verifier',
+  'secret',
+  'secret_key',
+  'client_secret',
+  'code',
+]);
+
+export function normalizeReqPath(rawUrl) {
+  return String(rawUrl || '/')
+    .split('?')[0]
+    .replace(/\/+/g, '/');
+}
+
+function hasSensitiveSegment(segments = []) {
+  return segments.some((seg) => SENSITIVE_FIELD_NAMES.has(String(seg).toLowerCase()));
+}
+
 export function formatZodIssues(zodError, source, rawContainer, { redactInput = false } = {}) {
   return zodError.issues.map((issue) => {
     const item = {
@@ -50,7 +76,7 @@ export function formatZodIssues(zodError, source, rawContainer, { redactInput = 
       loc: [source, ...issue.path],
       msg: issue.message,
     };
-    if (!redactInput) {
+    if (!redactInput && !hasSensitiveSegment(issue.path)) {
       const input = getInputAtPath(rawContainer, issue.path);
       if (input !== undefined) {
         item.input = input;
@@ -61,15 +87,17 @@ export function formatZodIssues(zodError, source, rawContainer, { redactInput = 
 }
 
 export function formatValidationEnvelope(details, reqPath = '', apiV1Prefix = env.apiV1Prefix) {
-  const isAuthPath = reqPath.startsWith(`${apiV1Prefix}/auth/`);
-  const sanitizedDetails = isAuthPath
-    ? details.map((item) => {
-        const copy = { ...item };
-        delete copy.input;
-        delete copy.ctx;
-        return copy;
-      })
-    : details;
+  const normalizedPath = normalizeReqPath(reqPath);
+  const isAuthPath = normalizedPath.startsWith(`${apiV1Prefix}/auth/`);
+  const sanitizedDetails = details.map((item) => {
+    if (isAuthPath || hasSensitiveSegment(item.loc)) {
+      const copy = { ...item };
+      delete copy.input;
+      delete copy.ctx;
+      return copy;
+    }
+    return item;
+  });
   return {
     error: {
       code: 'validation_error',
@@ -82,7 +110,7 @@ export function formatValidationEnvelope(details, reqPath = '', apiV1Prefix = en
 export function validate(schemas = {}) {
   return function validateRequest(req, _res, next) {
     const config = req.app?.locals?.env || env;
-    const fullPath = String(req.originalUrl || req.path || '/').split('?')[0];
+    const fullPath = normalizeReqPath(req.originalUrl || req.path || '/');
     const isAuthPath = fullPath.startsWith(`${config.apiV1Prefix}/auth/`);
     const allDetails = [];
 

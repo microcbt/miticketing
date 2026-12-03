@@ -1,9 +1,9 @@
 # MiTicketing — REST API Documentation
 
-**Base URL:** `http://127.0.0.1:8000` (API prefix: `/api/v1`)  
-**Authentication:** Bearer JWT (`Authorization: Bearer <access_token>`) bound to revocable `auth_sessions` (`sid` claim).  
-**Error Envelope:** Structured JSON `{ "error": { "code": "...", "message": "...", "details": [...] } }` including FastAPI-compatible `422` Zod validation envelopes.  
-**Observability:** Every response includes `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`.
+- **Base URL:** `http://127.0.0.1:8000` (API prefix: `/api/v1`)
+- **Authentication:** Bearer JWT (`Authorization: Bearer <access_token>`) bound to revocable `auth_sessions` (`sid` claim). Platform roles: `participant`, `ops_admin` (Platform Operation Admin — governance read/act), and `super_admin` (full governance + platform configuration + staff role management).
+- **Error Envelope:** Structured JSON `{ "error": { "code": "...", "message": "...", "details": [...] } }` including FastAPI-compatible `422` Zod validation envelopes.
+- **Observability:** Every response includes `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`.
 
 ---
 
@@ -104,7 +104,7 @@
 
 ## 6. Communities, Attendance, Tasks, Engagement, Recognition, Notifications & Admin
 
-- **Communities & Governance:** `/api/v1/communities/*` (discover, `/communities/me`, create, submit application, members/search/invite/role/status, membership join/leave/approve, `/communities/organizer/dashboard` & `/events`, `/communities/:communityId/analytics`) and `/api/v1/admin/platform/governance/*` (Super Admin review, administrator assignment, reversible moderation).
+- **Communities, Platform Staff & Governance:** `/api/v1/communities/*` (discover, `/communities/me`, create, submit application, members/search/invite/role/status, membership join/leave/approve, `/communities/organizer/dashboard` & `/events`, `/communities/:communityId/analytics`), `PATCH /api/v1/admin/platform/users/:userId/role` (`super_admin`-only grant/revoke of `ops_admin` with mandatory audit reason), and `/api/v1/admin/platform/governance/*` (`super_admin` and `ops_admin` directory/inspection/history, community application review with `initial_admin_user_id` override and self-approval/self-assignment guards, `member` <-> `organizer` membership changes, and reversible moderation; post-approval Community `admin` assignment/demotion and `/admin/*` platform configuration remain `super_admin`-only).
 - **Attendance:** `/api/v1/events/:eventId/attendance/*` (`check-in`, `peer-confirmations`, `peer-candidates`, `qr-verify`, `review`, `roster`, `organizer-review`) and `/api/v1/communities/:communityId/events/:eventId/attendance-config`.
 - **Tasks & Opportunities:** `/api/v1/communities/:communityId/tasks`, `/api/v1/task-assignments/*` (`me`, `accept`, `start`, `submissions`, `attachments`, `verify`, `attempts`), `/api/v1/tasks/:taskId/*`, and `/api/v1/activity-opportunities/*` + `/api/v1/communities/:communityId/activity-opportunities`.
 - **Engagement, Recognition, Leaderboards, Notifications, Promotions & Search:** `/api/v1/communities/:communityId/engagement/*` (`cycles`, `contributions`, `activities`, `review`), `/api/v1/admin/communities/:communityId/contribution-bands`, `/api/v1/admin/communities/:communityId/{badges,milestones,ranks,achievement-rules,definitions,badge-awards,point-rules,point-adjustments,audit-logs,notification-rules,leaderboards}`, `/api/v1/point-ceilings`, `/api/v1/admin/categories`, `/api/v1/admin/platform/{users,communities}`, `/api/v1/notifications/*`, `/api/v1/promotions/*`, `/api/v1/leaderboards/:communityId`, `/api/v1/search`, and `/api/v1/me/archive`.

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
-import { apiJson, getLiveToken } from './api';
+import { apiJson, getLiveToken, getLiveUserId } from './api';
 import { GovernanceConfirm } from './GovernanceConfirm';
 
 const base = 'admin/platform/governance/user';
-const roleLabels = { participant: 'Participant', ops_admin: 'Ops Admin' };
+const roleLabels = {
+  participant: 'Participant',
+  ops_admin: 'Ops Admin',
+  super_admin: 'Super Admin',
+};
 
 /**
  * Super Admin only: grant or revoke the Ops Admin platform role.
@@ -20,14 +24,18 @@ export function PlatformStaff({ token, userRole }) {
   const [loading, setLoading] = useState(false);
 
   const live = () => getLiveToken() ?? token;
+  const currentUserId = getLiveUserId();
 
-  const search = async (event) => {
-    if (event) event.preventDefault();
-    setError(''); setMessage(''); setSelected(null);
-    if (query.trim().length < 2) { setError('Enter at least two characters to search.'); return; }
+  const loadDirectory = async (qStr = '', { preserveFeedback = false } = {}) => {
+    setError('');
+    if (!preserveFeedback) {
+      setMessage('');
+      setSelected(null);
+    }
     setLoading(true);
     try {
-      setUsers(await apiJson(`${base}?q=${encodeURIComponent(query.trim())}`, {}, live()));
+      const qs = qStr ? `?q=${encodeURIComponent(qStr)}` : '';
+      setUsers(await apiJson(`${base}${qs}`, {}, live()));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'User search failed.');
     } finally {
@@ -35,14 +43,35 @@ export function PlatformStaff({ token, userRole }) {
     }
   };
 
+  const search = async (event) => {
+    if (event) event.preventDefault();
+    const trimmed = query.trim();
+    if (trimmed.length > 0 && trimmed.length < 2) {
+      setError('Enter at least two characters to search.');
+      return;
+    }
+    await loadDirectory(trimmed);
+  };
+
   useEffect(() => {
     if (userRole !== 'super_admin') return;
-    void search();
+    void loadDirectory('');
   }, [token, userRole]);
 
   if (userRole !== 'super_admin') return null;
 
   const chosen = users.find(item => item.id === selected);
+  const ineligibleReason = !chosen
+    ? ''
+    : chosen.role === 'super_admin'
+    ? 'Super Admin accounts require separate privileged recovery procedures.'
+    : chosen.id === currentUserId
+    ? 'You cannot change your own platform role.'
+    : chosen.suspended || chosen.is_active === false
+    ? 'Suspended accounts cannot be granted or changed via staff controls.'
+    : !chosen.is_email_verified
+    ? 'Platform staff must have a verified email address.'
+    : '';
 
   return (
     <section className="panel">
@@ -78,9 +107,12 @@ export function PlatformStaff({ token, userRole }) {
       {chosen && (
         <p>Current role: <strong>{roleLabels[chosen.role] || chosen.role}</strong></p>
       )}
+      {ineligibleReason && (
+        <p className="text-sm text-muted" role="note">{ineligibleReason}</p>
+      )}
       <div className="form-actions">
         <button
-          disabled={!chosen || (chosen && chosen.role === role)}
+          disabled={!chosen || Boolean(ineligibleReason) || chosen.role === role}
           onClick={() => setPending({
             title: `${role === 'ops_admin' ? 'Grant Ops Admin' : 'Revoke Ops Admin'} — ${chosen?.name || chosen?.email}`,
             consequence: role === 'ops_admin'
@@ -103,7 +135,8 @@ export function PlatformStaff({ token, userRole }) {
               body: JSON.stringify({ role, reason }),
             }, live());
             setMessage(`Platform role updated to ${roleLabels[role]}.`);
-            await search();
+            const trimmed = query.trim();
+            await loadDirectory(trimmed.length >= 2 ? trimmed : '', { preserveFeedback: true });
           }}
         />
       )}

@@ -804,12 +804,22 @@ export async function updateCommunity(req, res) {
     throw new HttpError(404, 'Community not found');
   }
 
+  const ALLOWED_UPDATE_FIELDS = new Set([
+    'name',
+    'description',
+    'logo_url',
+    'is_public',
+    'membership_access',
+  ]);
   const values = req.body;
   const sets = [];
   const params = [];
   const changedFields = [];
 
   for (const [field, value] of Object.entries(values)) {
+    if (!ALLOWED_UPDATE_FIELDS.has(field)) {
+      throw new HttpError(422, 'Unsupported community setting');
+    }
     if (value === null && field !== 'description' && field !== 'logo_url') {
       throw new HttpError(422, 'Community settings cannot be null');
     }

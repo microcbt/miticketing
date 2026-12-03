@@ -6,13 +6,14 @@ import { captureException } from '../utils/logger.js';
 import {
   formatValidationEnvelope,
   formatZodIssues,
+  normalizeReqPath,
   RequestValidationError,
 } from './validate.middleware.js';
 
 export function createErrorMiddleware(config = env) {
   return function errorHandler(err, req, res, _next) {
     const activeConfig = req.app?.locals?.env || config;
-    const fullPath = String(req.originalUrl || req.path || '/').split('?')[0];
+    const fullPath = normalizeReqPath(req.originalUrl || req.path || '/');
 
     if (err instanceof RequestValidationError) {
       return res

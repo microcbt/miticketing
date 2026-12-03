@@ -1,6 +1,7 @@
 import { env } from './config/env.js';
 import { closeDb, getDb } from './config/db.js';
 import { createApp } from './app.js';
+import { closeRateLimiters } from './middleware/rateLimit.middleware.js';
 import { log } from './utils/logger.js';
 
 export async function startServer() {
@@ -19,6 +20,7 @@ export async function startServer() {
   async function shutdown(signal) {
     log('INFO', 'miticketing.server', { event: 'server_stopping', signal });
     server.close(async () => {
+      await closeRateLimiters(app.locals.rateLimiters).catch(() => {});
       await closeDb();
       process.exit(0);
     });

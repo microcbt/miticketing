@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { provisionFirstSuperAdmin } from '../scripts/provision-first-super-admin.js';
 import { seedDemo } from '../scripts/seed-demo.js';
 import { createApp } from '../src/app.js';
-import { createDatabase, splitSqlStatements } from '../src/config/db.js';
+import { createDatabase, parseMysqlConfig, splitSqlStatements } from '../src/config/db.js';
 import { loadEnv } from '../src/config/env.js';
 import { authenticatedUser, optionalAuth, requireAuth } from '../src/middleware/auth.middleware.js';
 import {
@@ -45,6 +45,7 @@ import {
   verifyPassword,
 } from '../src/utils/crypto.js';
 import { addDays } from '../src/utils/datetime.js';
+import { redactUrl } from '../src/utils/logger.js';
 
 async function startTestServer(app) {
   return new Promise((resolve) => {
@@ -718,5 +719,40 @@ describe('M1 Foundation, Schema, Middleware & Core Shared Services', () => {
     } finally {
       fs.rmSync(tmpDist, { recursive: true, force: true });
     }
+  });
+
+  it('parses MySQL SSL/TLS configuration from DATABASE_URL and MYSQL_SSL* env and redacts transfer tokens in URLs', () => {
+    const plain = parseMysqlConfig(
+      loadEnv({
+        ENVIRONMENT: 'development',
+        DATABASE_URL: 'mysql://u:p@db.example.com:3306/miticketing',
+      })
+    );
+    assert.equal(plain.ssl, undefined);
+
+    const requiredTls = parseMysqlConfig(
+      loadEnv({
+        ENVIRONMENT: 'development',
+        DATABASE_URL: 'mysql://u:p@db.example.com:3306/miticketing?ssl-mode=REQUIRED',
+      })
+    );
+    assert.deepEqual(requiredTls.ssl, { rejectUnauthorized: true });
+
+    const customCa = parseMysqlConfig(
+      loadEnv({
+        ENVIRONMENT: 'development',
+        DATABASE_URL: 'mysql://u:p@db.example.com:3306/miticketing?ssl={"rejectUnauthorized":false}',
+        MYSQL_SSL_CA: '-----BEGIN CERTIFICATE-----\\nTEST\\n-----END CERTIFICATE-----',
+      })
+    );
+    assert.deepEqual(customCa.ssl, {
+      rejectUnauthorized: false,
+      ca: '-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----',
+    });
+
+    assert.equal(
+      redactUrl('/api/v1/tickets/transfers/opaque-secret-token-123/claim'),
+      '/api/v1/tickets/transfers/[REDACTED]/claim'
+    );
   });
 });

@@ -280,6 +280,10 @@ export async function localCover(req, res) {
   }
 
   res.setHeader('Cache-Control', 'private, no-store');
+  if (target.toLowerCase().endsWith('.pdf')) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Disposition', 'attachment');
+  }
   return res.sendFile(target);
 }
 

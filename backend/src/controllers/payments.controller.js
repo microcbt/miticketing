@@ -289,8 +289,11 @@ export async function webhookHandler(req, res) {
   const signature =
     provider.name === 'paystack'
       ? req.get('x-paystack-signature')
-      : req.get('x-payment-signature') ||
-        (provider.name === 'stripe' ? req.get('stripe-signature') : null);
+      : provider.name === 'flutterwave'
+      ? req.get('verif-hash') || req.get('x-payment-signature')
+      : provider.name === 'stripe'
+      ? req.get('stripe-signature') || req.get('x-payment-signature')
+      : req.get('x-payment-signature');
   const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
 
   let event;

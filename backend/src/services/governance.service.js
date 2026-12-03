@@ -540,6 +540,9 @@ export async function reviewCommunityApplication(
     }
 
     const applicantId = community.submitted_by_id;
+    if (applicantId && applicantId === actor.id) {
+      throw new HttpError(403, 'Cannot review your own community application');
+    }
     const applicantMembership = applicantId
       ? await memberFor(conn, communityId, applicantId)
       : null;
@@ -554,6 +557,9 @@ export async function reviewCommunityApplication(
       const administratorId = initialAdminUserId || applicantId;
       if (!administratorId) {
         throw new HttpError(422, 'An initial Community Admin is required');
+      }
+      if (administratorId === actor.id) {
+        throw new HttpError(403, 'Cannot assign yourself as initial Community Admin');
       }
       const candidateRow = await conn.queryOne(`SELECT * FROM users WHERE id = ?`, [
         administratorId,
@@ -682,6 +688,7 @@ export async function moderate(db, actor, kind, targetId, suspend, reason) {
     if (
       kind === 'user' &&
       (item.id === actor.id ||
+        item.role === PlatformRole.SUPER_ADMIN ||
         (isPrivilegedPlatformAccount(item) && actor.role !== PlatformRole.SUPER_ADMIN))
     ) {
       throw new HttpError(

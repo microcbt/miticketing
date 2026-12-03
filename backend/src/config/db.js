@@ -138,23 +138,79 @@ function resolveSqlitePath(config) {
   return './miticketing.db';
 }
 
-function parseMysqlConfig(config) {
+function resolveMysqlSsl(parsedUrl, config) {
+  let sslEnabled = Boolean(config.mysqlSsl || config.mysqlSslCa);
+  let rejectUnauthorized = config.mysqlSslRejectUnauthorized !== false;
+
+  if (parsedUrl) {
+    const rawSsl = parsedUrl.searchParams.get('ssl');
+    const rawMode =
+      parsedUrl.searchParams.get('ssl-mode') ||
+      parsedUrl.searchParams.get('sslmode') ||
+      parsedUrl.searchParams.get('sslaccept');
+
+    if (rawSsl !== null) {
+      const trimmed = rawSsl.trim();
+      const lower = trimmed.toLowerCase();
+      if (['false', '0', 'off', 'no', 'disabled'].includes(lower)) {
+        sslEnabled = false;
+      } else if (trimmed.startsWith('{')) {
+        sslEnabled = true;
+        try {
+          const parsedJson = JSON.parse(trimmed);
+          if (typeof parsedJson.rejectUnauthorized === 'boolean') {
+            rejectUnauthorized = parsedJson.rejectUnauthorized;
+          }
+        } catch {
+          // keep default rejectUnauthorized
+        }
+      } else {
+        sslEnabled = true;
+      }
+    }
+
+    if (rawMode !== null) {
+      const upper = rawMode.trim().toUpperCase();
+      if (upper === 'DISABLED' || upper === 'DISABLE') {
+        sslEnabled = false;
+      } else {
+        sslEnabled = true;
+        if (upper === 'ACCEPT_INVALID_CERTS') {
+          rejectUnauthorized = false;
+        }
+      }
+    }
+  }
+
+  if (!sslEnabled) return undefined;
+  const sslOptions = { rejectUnauthorized };
+  if (config.mysqlSslCa) {
+    sslOptions.ca = config.mysqlSslCa;
+  }
+  return sslOptions;
+}
+
+export function parseMysqlConfig(config) {
   if (config.databaseUrl && (config.databaseUrl.startsWith('mysql://') || config.databaseUrl.startsWith('mysql2://'))) {
     const parsed = new URL(config.databaseUrl);
+    const ssl = resolveMysqlSsl(parsed, config);
     return {
       host: parsed.hostname || config.mysqlHost,
       port: parsed.port ? Number(parsed.port) : config.mysqlPort,
       user: decodeURIComponent(parsed.username || config.mysqlUser),
       password: decodeURIComponent(parsed.password || config.mysqlPassword),
       database: parsed.pathname ? parsed.pathname.replace(/^\//, '') : config.mysqlDatabase,
+      ...(ssl ? { ssl } : {}),
     };
   }
+  const ssl = resolveMysqlSsl(null, config);
   return {
     host: config.mysqlHost,
     port: config.mysqlPort,
     user: config.mysqlUser,
     password: config.mysqlPassword,
     database: config.mysqlDatabase,
+    ...(ssl ? { ssl } : {}),
   };
 }
 
@@ -249,8 +305,12 @@ function createSqliteAdapter(config) {
           nativeDb.exec(`RELEASE SAVEPOINT ${safeName}`);
           return result;
         } catch (err) {
-          nativeDb.exec(`ROLLBACK TO SAVEPOINT ${safeName}`);
-          nativeDb.exec(`RELEASE SAVEPOINT ${safeName}`);
+          try {
+            nativeDb.exec(`ROLLBACK TO SAVEPOINT ${safeName}`);
+            nativeDb.exec(`RELEASE SAVEPOINT ${safeName}`);
+          } catch {
+            // preserve original error if savepoint was already invalidated
+          }
           throw err;
         }
       },
@@ -323,8 +383,10 @@ function createMysqlAdapter(config) {
     user: mysqlConf.user,
     password: mysqlConf.password,
     database: mysqlConf.database,
+    ...(mysqlConf.ssl ? { ssl: mysqlConf.ssl } : {}),
     waitForConnections: true,
     connectionLimit: config.connectionLimit || 10,
+    maxPreparedStatements: config.maxPreparedStatements || 256,
     timezone: 'Z',
     decimalNumbers: false,
     multipleStatements: false,
@@ -357,8 +419,12 @@ function createMysqlAdapter(config) {
           await poolConn.query(`RELEASE SAVEPOINT ${safeName}`);
           return result;
         } catch (err) {
-          await poolConn.query(`ROLLBACK TO SAVEPOINT ${safeName}`);
-          await poolConn.query(`RELEASE SAVEPOINT ${safeName}`);
+          try {
+            await poolConn.query(`ROLLBACK TO SAVEPOINT ${safeName}`);
+            await poolConn.query(`RELEASE SAVEPOINT ${safeName}`);
+          } catch {
+            // preserve original error (e.g. ER_LOCK_DEADLOCK implicitly ends transaction)
+          }
           throw err;
         }
       },
@@ -386,17 +452,21 @@ function createMysqlAdapter(config) {
     },
     async transaction(fn) {
       const poolConn = await pool.getConnection();
-      await poolConn.beginTransaction();
-      const conn = makeConnection(poolConn);
+      let begun = false;
       try {
+        await poolConn.beginTransaction();
+        begun = true;
+        const conn = makeConnection(poolConn);
         const result = await fn(conn);
         await poolConn.commit();
         return result;
       } catch (err) {
-        try {
-          await poolConn.rollback();
-        } catch {
-          // ignore rollback error
+        if (begun) {
+          try {
+            await poolConn.rollback();
+          } catch {
+            // ignore rollback error
+          }
         }
         throw err;
       } finally {

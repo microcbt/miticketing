@@ -38,21 +38,26 @@ export class S3ObjectStorage {
   }
 
   async put(key, data, contentType) {
+    const isPdf =
+      contentType === 'application/pdf' || String(key || '').toLowerCase().endsWith('.pdf');
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: data,
         ContentType: contentType,
+        ...(isPdf ? { ContentDisposition: 'attachment' } : {}),
       })
     );
     return { key, url: `s3://${this.bucket}/${key}` };
   }
 
   async getUrl(key) {
+    const isPdf = String(key || '').toLowerCase().endsWith('.pdf');
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
+      ...(isPdf ? { ResponseContentDisposition: 'attachment' } : {}),
     });
     return getSignedUrl(this.client, command, {
       expiresIn: this.signedUrlTtlSeconds,

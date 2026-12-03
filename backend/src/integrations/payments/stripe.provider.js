@@ -4,13 +4,20 @@ import { timingSafeEqualStr } from '../../utils/crypto.js';
 import { PaymentProviderError } from './test.provider.js';
 
 export class StripeProvider {
-  constructor(secretKey, webhookSecret = null) {
+  constructor(
+    secretKey,
+    webhookSecret = null,
+    baseUrl = 'https://tickvendor.com',
+    { toleranceSeconds = 300 } = {}
+  ) {
     if (!secretKey) {
       throw new Error('Stripe secret key is required');
     }
     this.name = 'stripe';
     this.secretKey = secretKey;
     this.webhookSecret = webhookSecret;
+    this.baseUrl = String(baseUrl || 'https://tickvendor.com').replace(/\/+$/, '');
+    this.toleranceSeconds = toleranceSeconds;
   }
 
   get headers() {
@@ -28,8 +35,8 @@ export class StripeProvider {
       'line_items[0][price_data][product_data][name]': 'MiTicketing ticket',
       'line_items[0][price_data][unit_amount]': String(Number(toMinorUnits(amount))),
       'line_items[0][quantity]': '1',
-      success_url: 'https://tickvendor.com/payment/success',
-      cancel_url: 'https://tickvendor.com/payment/cancel',
+      success_url: `${this.baseUrl}/payment/success`,
+      cancel_url: `${this.baseUrl}/payment/cancel`,
     });
 
     const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
@@ -78,26 +85,41 @@ export class StripeProvider {
     };
   }
 
-  verifyWebhook(rawBody, signature) {
+  verifyWebhook(rawBody, signature, { nowSeconds = Math.floor(Date.now() / 1000) } = {}) {
     if (!this.webhookSecret || !signature) {
       throw new Error('Stripe webhook secret and signature are required');
     }
-    const idx = String(signature).indexOf(',v1=');
-    if (idx === -1) {
+    const parts = String(signature)
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    let timestampStr = null;
+    const signatures = [];
+    for (const part of parts) {
+      if (part.startsWith('t=')) {
+        timestampStr = part.slice(2);
+      } else if (part.startsWith('v1=')) {
+        const candidate = part.slice(3);
+        if (candidate) signatures.push(candidate);
+      }
+    }
+    if (!timestampStr || !/^\d+$/.test(timestampStr) || signatures.length === 0) {
       throw new Error('Invalid Stripe webhook signature');
     }
-    const timestampPart = String(signature).slice(0, idx);
-    const provided = String(signature).slice(idx + 4);
-    if (!timestampPart.startsWith('t=') || !provided) {
-      throw new Error('Invalid Stripe webhook signature');
+    const timestamp = Number(timestampStr);
+    if (
+      this.toleranceSeconds > 0 &&
+      Math.abs(nowSeconds - timestamp) > this.toleranceSeconds
+    ) {
+      throw new Error('Stripe webhook timestamp outside tolerance');
     }
     const bodyBuf = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody || ''), 'utf8');
-    const signedPayload = Buffer.concat([Buffer.from(`${timestampPart.slice(2)}.`, 'utf8'), bodyBuf]);
+    const signedPayload = Buffer.concat([Buffer.from(`${timestampStr}.`, 'utf8'), bodyBuf]);
     const expected = crypto
       .createHmac('sha256', this.webhookSecret)
       .update(signedPayload)
       .digest('hex');
-    if (!timingSafeEqualStr(expected, provided)) {
+    if (!signatures.some((candidate) => timingSafeEqualStr(expected, candidate))) {
       throw new Error('Invalid Stripe webhook signature');
     }
     const event = JSON.parse(bodyBuf.toString('utf8'));

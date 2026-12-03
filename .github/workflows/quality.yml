@@ -43,6 +43,16 @@ jobs:
           MYSQL_DATABASE: miticketing
           DATABASE_URL: mysql://miticketing:miticketing_ci_pass@127.0.0.1:3306/miticketing
         run: node backend/scripts/migrate.js
+      - name: Verify live MySQL 8.4 API, transactions, savepoints, and aggregates
+        env:
+          DB_CLIENT: mysql
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: "3306"
+          MYSQL_USER: miticketing
+          MYSQL_PASSWORD: miticketing_ci_pass
+          MYSQL_DATABASE: miticketing
+          DATABASE_URL: mysql://miticketing:miticketing_ci_pass@127.0.0.1:3306/miticketing
+        run: node backend/scripts/verify-mysql-live.js
 
   frontend:
     runs-on: ubuntu-latest

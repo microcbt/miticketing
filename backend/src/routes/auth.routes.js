@@ -81,36 +81,42 @@ const googleCompleteBodySchema = z.object({
 
 router.post(
   '/auth/register',
+  authRateLimit,
   validate({ body: registerBodySchema }),
   asyncHandler(authController.register)
 );
 
 router.post(
   '/auth/login',
+  authRateLimit,
   validate({ body: loginBodySchema }),
   asyncHandler(authController.login)
 );
 
 router.post(
   '/auth/verify-email',
+  authRateLimit,
   validate({ body: tokenBodySchema }),
   asyncHandler(authController.verifyEmail)
 );
 
 router.post(
   '/auth/verification/resend',
+  authRateLimit,
   validate({ body: emailOnlyBodySchema }),
   asyncHandler(authController.resendVerification)
 );
 
 router.post(
   '/auth/refresh',
+  authRateLimit,
   validate({ body: refreshBodySchema }),
   asyncHandler(authController.refresh)
 );
 
 router.post(
   '/auth/logout',
+  authRateLimit,
   validate({ body: refreshBodySchema }),
   asyncHandler(authController.logout)
 );

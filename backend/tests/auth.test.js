@@ -85,6 +85,28 @@ describe('M2a Auth & Google OIDC API', () => {
       assert.equal('ctx' in d, false);
     }
 
+    // 1b. Double-slash /api/v1//auth/register still redacts password & sets auth headers
+    const dblSlashRes = await fetch(`${baseUrl}/api/v1//auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'dbl@example.com',
+        password: 'short-pw',
+        username: 'dbluser',
+        display_name: 'Dbl User',
+      }),
+    });
+    assert.equal(dblSlashRes.status, 422);
+    assert.equal(dblSlashRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(dblSlashRes.headers.get('cache-control'), 'no-store');
+    const dblBody = await dblSlashRes.json();
+    for (const d of dblBody.error.details) {
+      assert.equal('input' in d, false);
+      assert.equal('ctx' in d, false);
+    }
+    // Reset register bucket before continuing main registration scenarios
+    rateLimiters.authRateLimiter.reset();
+
     // 2. Password > 72 UTF-8 bytes rejected (20 emojis = 80 bytes, <= 40 chars)
     const multiByte = '🔒'.repeat(20);
     const longRes = await fetch(`${baseUrl}/api/v1/auth/register`, {

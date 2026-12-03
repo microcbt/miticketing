@@ -105,7 +105,14 @@ export async function history(req, res) {
   let whereSql = `(
     action LIKE 'moderation.%' ESCAPE '!'
     OR action LIKE 'membership.%' ESCAPE '!'
-    OR action IN ('community.draft_created', 'community.application_submitted', 'community.approved', 'community.rejected')
+    OR action IN (
+      'community.draft_created',
+      'community.application_submitted',
+      'community.approved',
+      'community.rejected',
+      'platform.role_granted',
+      'platform.role_revoked'
+    )
   )`;
 
   if (targetId) {

@@ -338,7 +338,7 @@ async function authorizeBookingManagement(db, eventId, user) {
 export async function listEventBookingsHandler(req, res) {
   const db = req.app?.locals?.db || getDb();
   const eventId = req.params.eventId;
-  await authorizeBookingManagement(db, eventId, req.user);
+  const event = await authorizeBookingManagement(db, eventId, req.user);
   await expirePendingOrders(db, { eventId });
 
   const q = req.validatedQuery || req.query;
@@ -451,6 +451,13 @@ export async function listEventBookingsHandler(req, res) {
   );
 
   res.json({
+    event: {
+      id: String(event.id),
+      title: event.title,
+      status: event.status,
+      starts_at: toIsoUtc(event.starts_at),
+      ends_at: toIsoUtc(event.ends_at),
+    },
     items,
     total,
     limit: q.limit,

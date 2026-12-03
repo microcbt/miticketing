@@ -51,6 +51,7 @@ export async function createApp({
   app.disable('x-powered-by');
   app.locals.db = activeDb;
   app.locals.env = env;
+  app.locals.rateLimiters = activeLimiters;
   app.locals.rateLimiter = activeLimiters.rateLimiter;
   app.locals.authRateLimiter = activeLimiters.authRateLimiter;
   app.locals.loginAttemptLimiter = activeLimiters.loginAttemptLimiter;

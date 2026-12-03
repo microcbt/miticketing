@@ -439,7 +439,13 @@ export async function reconcileRefund(db, refundId, user, provider, { providerRe
     throw new HttpError(409, 'Provider refund reference is required for reconciliation');
   }
 
-  const result = await provider.fetchRefund(reference);
+  let result;
+  try {
+    result = await provider.fetchRefund(reference);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, 'Payment provider unavailable during refund reconciliation');
+  }
   if (
     String(result?.reference ?? '') !== String(reference) ||
     toMinorUnits(result?.amount ?? -1) !== toMinorUnits(intent.amount) ||

@@ -136,6 +136,16 @@ describe('Platform staff roles - ops_admin', () => {
     const revoked = await grantRole(baseUrl, superAdmin.token, officer.userId, 'participant');
     assert.equal(revoked.status, 200);
     assert.equal((await revoked.json()).role, 'participant');
+
+    const historyRes = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/history?target_id=${officer.userId}`,
+      { headers: { Authorization: `Bearer ${superAdmin.token}` } }
+    );
+    assert.equal(historyRes.status, 200);
+    const historyItems = await historyRes.json();
+    const actions = historyItems.map((item) => item.action);
+    assert.ok(actions.includes('platform role granted'));
+    assert.ok(actions.includes('platform role revoked'));
   });
 
   it('refuses to grant ops_admin to an unverified account', async () => {
@@ -214,7 +224,7 @@ describe('Platform staff roles - ops_admin', () => {
     assert.equal(assignAdmin.status, 403);
   });
 
-  it('forbids ops_admin from moderating privileged platform accounts', async () => {
+  it('forbids ops_admin from moderating privileged platform accounts and super_admin from suspending another super_admin', async () => {
     await grantRole(baseUrl, superAdmin.token, officer.userId, 'ops_admin');
     const res = await fetch(
       `${baseUrl}/api/v1/admin/platform/governance/user/${superAdmin.userId}/moderation`,
@@ -228,6 +238,121 @@ describe('Platform staff roles - ops_admin', () => {
       }
     );
     assert.equal(res.status, 403);
+
+    const peerSuper = await createUser(db, testEnv, {
+      email: 'pr-sa2@example.com',
+      username: 'prsa2',
+      displayName: 'PR Super Two',
+      role: 'super_admin',
+    });
+    const peerRes = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/user/${peerSuper.userId}/moderation`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superAdmin.token}`,
+        },
+        body: JSON.stringify({ suspended: true, reason: 'Super Admin must not suspend peer Super Admin' }),
+      }
+    );
+    assert.equal(peerRes.status, 403);
+  });
+
+  it('blocks ops_admin self-approval and self-assignment while allowing third-party initial_admin_user_id override', async () => {
+    await grantRole(baseUrl, superAdmin.token, officer.userId, 'ops_admin');
+    const applicant = await createUser(db, testEnv, {
+      email: 'pr-app@example.com',
+      username: 'prapp',
+      displayName: 'PR Applicant',
+    });
+    const designatedAdmin = await createUser(db, testEnv, {
+      email: 'pr-desig@example.com',
+      username: 'prdesig',
+      displayName: 'PR Designated',
+    });
+
+    const now = new Date();
+    const selfOrgId = crypto.randomUUID();
+    const selfCommId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
+       VALUES (?, ?, 'Ops Own Org', 'ops-own-org', 0, 0, ?, ?)`,
+      [selfOrgId, officer.userId, now, now]
+    );
+    await db.execute(
+      `INSERT INTO communities (id, organization_id, submitted_by_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
+       VALUES (?, ?, ?, 'Ops Own Comm', 'ops-own-comm', 1, 0, 'pending_review', 'open', ?, ?)`,
+      [selfCommId, selfOrgId, officer.userId, now, now]
+    );
+
+    // 1. Self-approval blocked (403)
+    const selfReview = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${selfCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${officer.token}`,
+        },
+        body: JSON.stringify({ approve: true, reason: 'Trying to approve my own community' }),
+      }
+    );
+    assert.equal(selfReview.status, 403);
+
+    // 2. Third-party application: self-assignment blocked (403), third-party override allowed (200)
+    const thirdOrgId = crypto.randomUUID();
+    const thirdCommId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
+       VALUES (?, ?, 'Third Org', 'third-org', 0, 0, ?, ?)`,
+      [thirdOrgId, applicant.userId, now, now]
+    );
+    await db.execute(
+      `INSERT INTO communities (id, organization_id, submitted_by_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
+       VALUES (?, ?, ?, 'Third Comm', 'third-comm', 1, 0, 'pending_review', 'open', ?, ?)`,
+      [thirdCommId, thirdOrgId, applicant.userId, now, now]
+    );
+
+    const selfAssign = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${thirdCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${officer.token}`,
+        },
+        body: JSON.stringify({
+          approve: true,
+          initial_admin_user_id: officer.userId,
+          reason: 'Trying to assign myself as initial admin',
+        }),
+      }
+    );
+    assert.equal(selfAssign.status, 403);
+
+    const validOverride = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${thirdCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${officer.token}`,
+        },
+        body: JSON.stringify({
+          approve: true,
+          initial_admin_user_id: designatedAdmin.userId,
+          reason: 'Verified initial admin appointed during review',
+        }),
+      }
+    );
+    assert.equal(validOverride.status, 200);
+    const adminMem = await db.queryOne(
+      `SELECT role, status FROM memberships WHERE community_id = ? AND user_id = ?`,
+      [thirdCommId, designatedAdmin.userId]
+    );
+    assert.equal(adminMem.role, 'admin');
+    assert.equal(adminMem.status, 'active');
   });
 
   it('still forbids ordinary participants from governance', async () => {

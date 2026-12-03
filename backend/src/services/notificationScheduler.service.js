@@ -1,4 +1,4 @@
-import { addHours } from '../utils/datetime.js';
+import { addHours, parseUtcDate } from '../utils/datetime.js';
 import { notify } from './notification.service.js';
 
 export async function generateScheduledNotifications(db, now = new Date()) {
@@ -22,7 +22,8 @@ export async function generateScheduledNotifications(db, now = new Date()) {
          AND status IN ('active', 'paid')`,
       [event.id]
     );
-    const datePart = new Date(event.starts_at).toISOString().slice(0, 10);
+    const startsAt = parseUtcDate(event.starts_at) || new Date(event.starts_at);
+    const datePart = startsAt.toISOString().slice(0, 10);
     for (const row of ticketRows) {
       const userId = row.attendee_id;
       const key = `event-reminder:${event.id}:${userId}:${datePart}`;
@@ -43,7 +44,8 @@ export async function generateScheduledNotifications(db, now = new Date()) {
         created += 1;
       }
 
-      if (event.check_in_opens_at && new Date(event.check_in_opens_at).getTime() <= now.getTime()) {
+      const checkInOpensAt = event.check_in_opens_at ? parseUtcDate(event.check_in_opens_at) : null;
+      if (checkInOpensAt && checkInOpensAt.getTime() <= now.getTime()) {
         const attendance = await db.queryOne(
           `SELECT id FROM attendances WHERE event_id = ? AND user_id = ?`,
           [event.id, userId]
