@@ -15,7 +15,6 @@ venv/
 .env
 .env.*
 !.env.example
-!.env.staging.example
 *.pem
 *.key
 
@@ -54,3 +53,9 @@ Thumbs.db
 
 # Local agent scratch files
 work/
+
+# Repository hygiene (local-only files)
+.env.staging.example
+.pre-commit-config.yaml
+AGENTS.md
+BUILD_STATUS.md
