@@ -190,15 +190,19 @@ export async function verifyMysqlLive() {
     assert.equal(ttRes.status, 201);
     const tt = await ttRes.json();
 
-    const reserveRes = await fetch(`${baseUrl}/api/v1/tickets/reserve`, {
+    const orderRes = await fetch(`${baseUrl}/api/v1/events/${ev.id}/orders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${buyer.token}`,
       },
-      body: JSON.stringify({ ticket_type_id: tt.id, quantity: 1 }),
+      body: JSON.stringify({
+        ticket_type_id: tt.id,
+        quantity: 1,
+        idempotency_key: `ci-${suffix}-order-0001`,
+      }),
     });
-    assert.equal(reserveRes.status, 201);
+    assert.equal(orderRes.status, 201);
 
     const bookingsRes = await fetch(`${baseUrl}/api/v1/events/${ev.id}/bookings`, {
       headers: { Authorization: `Bearer ${organiser.token}` },

@@ -32,21 +32,35 @@ export function useDraftState(context, initial) {
   const generation = useRef(0);
   const current = useRef(initial);
   const pending = useRef(0);
-  useEffect(() => { const warn = (event) => { if (pending.current) { event.preventDefault(); event.returnValue = ''; } }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, []);
+  const queued = useRef([]);
+  useEffect(() => { const warn = (event) => { if (pending.current || queued.current.length) { event.preventDefault(); event.returnValue = ''; } }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, []);
   useEffect(() => {
     let active = true; const version = ++generation.current;
-    setLoaded(''); setState(initial); current.current = initial; setError('');
+    setLoaded(''); setState(initial); current.current = initial; setError(''); queued.current = [];
     if (!scope) return;
+    const commit = (next) => {
+      const value = typeof next === 'function' ? (next)(current.current) : next;
+      current.current = value; setState(value); pending.current++;
+      chain.current = chain.current.then(() => write(scope, value))
+        .catch(() => setError('Draft could not be saved. Keep this form open.'))
+        .finally(() => { pending.current--; });
+    };
     void (async () => {
       await chain.current;
       const db = await database();
       try { const saved = await read(db, scope); if (saved) { const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: saved.iv }, saved.key, saved.ciphertext); if (active && generation.current === version) { current.current = JSON.parse(new TextDecoder().decode(plain)); setState(current.current); } } }
       finally { db.close(); }
-    })().catch(() => { if (active) setError('Draft recovery unavailable. Keep this form open until submission succeeds.'); }).finally(() => { if (active) setLoaded(scope); });
+    })().catch(() => { if (active) setError('Draft recovery unavailable. Keep this form open until submission succeeds.'); }).finally(() => {
+      if (!active) return;
+      setLoaded(scope);
+      const waiting = queued.current.splice(0);
+      for (const next of waiting) commit(next);
+    });
     return () => { active = false; };
   }, [scope]);
   const set = (next) => {
-    if (!scope || loaded !== scope) return;
+    if (!scope) return;
+    if (loaded !== scope) { queued.current.push(next); return; }
     const value = typeof next === 'function' ? (next)(current.current) : next;
     current.current = value; setState(value); pending.current++;
     chain.current = chain.current.then(() => write(scope, value))
@@ -54,6 +68,7 @@ export function useDraftState(context, initial) {
       .finally(() => { pending.current--; });
   };
   const clear = async () => {
+    queued.current = [];
     await chain.current;
     if (scope) { const db = await database(); try { await new Promise((resolve, reject) => { const t = db.transaction('drafts', 'readwrite'); t.objectStore('drafts').delete(scope); t.oncomplete = () => resolve(); t.onerror = () => reject(t.error); }); } finally { db.close(); } }
     current.current = initial; setState(initial);
