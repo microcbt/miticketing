@@ -33,7 +33,8 @@ test('Project 5 organiser profile, ticket type deletion (409 vs 204), booking hi
   // 2. Organiser creates an unused ticket type, deletes it (204), and sees 409 on a ticket type with tickets
   await switchToManagement(page);
   await page.getByRole('button', { name: 'Events', exact: true }).click();
-  await page.getByRole('button', { name: 'Configure', exact: true }).first().click();
+  const meetupCard = page.locator('article.card').filter({ hasText: 'E2E Community Meetup' });
+  await meetupCard.getByRole('button', { name: 'Configure', exact: true }).click();
 
   await page.getByRole('button', { name: '+ Add ticket type' }).click();
   const createTicketForm = page.locator('form').filter({ hasText: 'Create ticket type' });
@@ -80,7 +81,7 @@ test('Project 5 organiser profile, ticket type deletion (409 vs 204), booking hi
   await signIn(page, 'e2e-organizer@example.com');
   await switchToManagement(page);
   await page.getByRole('button', { name: 'Events', exact: true }).click();
-  await page.getByRole('button', { name: 'Bookings' }).first().click();
+  await meetupCard.getByRole('button', { name: 'Bookings' }).click();
   await expect(page.getByRole('heading', { name: /Bookings/ })).toBeVisible();
   await expect(page.getByText('Total bookings')).toBeVisible();
   await expect(page.getByText('Total revenue')).toBeVisible();

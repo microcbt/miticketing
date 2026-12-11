@@ -185,7 +185,7 @@ export async function verifyMysqlLive() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${organiser.token}`,
       },
-      body: JSON.stringify({ name: 'Free Pass', price: 0, currency: 'NGN', capacity: 10 }),
+      body: JSON.stringify({ name: 'Free Pass', price: 0, currency: 'NGN', quantity: 10 }),
     });
     assert.equal(ttRes.status, 201);
     const tt = await ttRes.json();
