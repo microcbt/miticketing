@@ -1902,7 +1902,7 @@ Create a modern identity around the name:
 
 Possible visual concept:
 
-A ticket shape carrying concentric ripple rings (each member action creates a measurable ripple). The original check/tick concept is superseded by the 2026-12-02 rebrand; colours are unchanged.
+A ticket shape carrying concentric ripple rings (each member action creates a measurable ripple).
 
 The logo should work as:
 

@@ -13,8 +13,6 @@ Every member's activity creates a measurable ripple:
 - Mentoring someone records knowledge-sharing contributions.
 - Participating in community projects records impact.
 
-> Formerly **TickVendor**. The 2026-12-02 rebrand changed names, copy, icons and internal storage/cache keys only; features, configuration, colours and the `tickvendor.com` domains are unchanged. Social: [@miticketing](https://x.com/miticketing).
-
 ## Architecture
 
 MiTicketing is a Node.js (`v24`) + Express.js backend under `backend/` (`routes/`, `controllers/`, `middleware/`, `services/`, `integrations/`, `sql/`) and a Vite/React JavaScript + `react-router-dom` frontend under `frontend/`, backed by **MySQL 8.4** via **`mysql2/promise` with direct parameterised `?` SQL queries** (58 InnoDB tables in `backend/sql/schema.mysql.sql`, plus a `node:sqlite` test bridge for isolated local test/E2E suites).
@@ -101,6 +99,7 @@ node backend/scripts/notification-worker.js
 - Set `ENVIRONMENT=staging` or `production`, `DEBUG=false`, a strong `SECRET_KEY` (32+ chars), MySQL 8.4 `DATABASE_URL`, restricted `CORS_ORIGINS`, `DISTRIBUTED_RATE_LIMIT_ENABLED=true` with `REDIS_URL`, `STORAGE_PROVIDER=s3`, and Paystack credentials.
 - `Dockerfile` (`node:24-slim`) starts the API via `node backend/scripts/start-web.js` (which applies `migrate.js` idempotently before listening). `compose.yaml` provides `api`, `worker`, `db` (`mysql:8.4`), and `redis`.
 - Set `SERVE_STATIC_FRONTEND=true` if serving `frontend/dist` directly from Express, or set `VITE_API_ORIGIN` when deploying `frontend/dist` to a separate static host.
+- **Keep-alive:** the free Render instance idles out after 15 minutes. `.github/workflows/keepalive.yml` pings `GET https://miticketing.microcbt.com/health` every 5 minutes (free on public repos). For a more robust monitor, add the same URL to UptimeRobot or cron-job.org.
 
 ## Validation
 

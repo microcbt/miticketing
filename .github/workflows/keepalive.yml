@@ -1,0 +1,31 @@
+name: keepalive
+
+# Render free web services spin down after 15 minutes without traffic. This pings
+# the public health endpoint every 5 minutes so miticketing stays warm.
+# Free for public repositories; can also be triggered by hand.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the Render health endpoint
+        run: |
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://miticketing.microcbt.com/health || true)
+            echo "attempt ${attempt} -> ${code}"
+            if [ "${code}" = "200" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Health check failed after 5 attempts" >&2
+          exit 1
