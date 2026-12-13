@@ -7,7 +7,7 @@ import { escapeLike } from '../utils/slug.js';
 
 async function loadIdentity(db, userId) {
   const user = await db.queryOne(
-    `SELECT u.id, u.email, p.username, p.display_name
+    `SELECT u.id, u.email, u.role, p.username, p.display_name
      FROM users u
      LEFT JOIN profiles p ON p.user_id = u.id
      WHERE u.id = ?`,
@@ -18,6 +18,7 @@ async function loadIdentity(db, userId) {
     name: user?.display_name || user?.email || 'Former user',
     username: user?.username ?? null,
     email: user?.email ?? null,
+    role: user?.role ?? null,
   };
 }
 

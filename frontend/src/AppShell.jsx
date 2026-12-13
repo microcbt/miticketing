@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+export const DOCUMENTATION_URL = 'https://github.com/microcbt/miticketing/blob/main/docs/capstone/API_DOCUMENTATION.md';
+
 export const participantNav = [
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'events', label: 'Discover', icon: '◎' },
@@ -274,6 +276,15 @@ export function AppShell({
         </a>
         <div className="header-context">
           <span className="workspace-label" title={workspaceLabel}>{workspaceLabel}</span>
+          <a
+            className="docs-link"
+            href={DOCUMENTATION_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Documentation"
+          >
+            <span aria-hidden="true">📄</span> Docs
+          </a>
           <button
             className="notification-button"
             aria-label="Notifications"

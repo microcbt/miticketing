@@ -1,6 +1,8 @@
 export {
+  BrevoEmailSender,
   getEmailSender,
   InMemoryEmailSender,
+  ResendEmailSender,
   SMTPEmailSender,
   tokenEmailContent,
   verificationEmailContent,

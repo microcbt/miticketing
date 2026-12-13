@@ -148,14 +148,14 @@ export async function activeVerifiedAdminCount(conn, communityId) {
   return Number(row?.cnt || 0);
 }
 
-export function requireVerifiedAdminCandidate(target) {
+export function requireVerifiedAdminCandidate(target, { allowSelfSuperAdmin = false } = {}) {
   if (!target || !target.is_active) {
     throw new HttpError(404, 'Active user not found');
   }
   if (!target.email_verified_at) {
     throw new HttpError(422, 'Community administrators must have a verified email');
   }
-  if (target.role === PlatformRole.SUPER_ADMIN) {
+  if (target.role === PlatformRole.SUPER_ADMIN && !allowSelfSuperAdmin) {
     throw new HttpError(403, 'Super Admin authority must remain separate from community membership');
   }
   return target;
@@ -535,13 +535,23 @@ export async function reviewCommunityApplication(
     if (community.lifecycle_status === desired) {
       return community;
     }
-    if (community.lifecycle_status !== CommunityLifecycleStatus.PENDING_REVIEW) {
-      throw new HttpError(409, 'Only pending community applications can be reviewed');
+    if (
+      community.lifecycle_status !== CommunityLifecycleStatus.PENDING_REVIEW &&
+      community.lifecycle_status !== CommunityLifecycleStatus.REJECTED
+    ) {
+      throw new HttpError(409, 'Only pending or rejected community applications can be reviewed');
     }
 
     const applicantId = community.submitted_by_id;
-    if (applicantId && applicantId === actor.id) {
+    const isSuperAdmin = actor.role === PlatformRole.SUPER_ADMIN;
+    if (applicantId && applicantId === actor.id && !isSuperAdmin) {
       throw new HttpError(403, 'Cannot review your own community application');
+    }
+    if (!approve && !isSuperAdmin && applicantId) {
+      const applicantRow = await conn.queryOne(`SELECT role FROM users WHERE id = ?`, [applicantId]);
+      if (applicantRow?.role === PlatformRole.SUPER_ADMIN) {
+        throw new HttpError(403, 'Ops Admin cannot deny a Super Admin community application');
+      }
     }
     const applicantMembership = applicantId
       ? await memberFor(conn, communityId, applicantId)
@@ -558,13 +568,15 @@ export async function reviewCommunityApplication(
       if (!administratorId) {
         throw new HttpError(422, 'An initial Community Admin is required');
       }
-      if (administratorId === actor.id) {
+      if (administratorId === actor.id && !isSuperAdmin) {
         throw new HttpError(403, 'Cannot assign yourself as initial Community Admin');
       }
       const candidateRow = await conn.queryOne(`SELECT * FROM users WHERE id = ?`, [
         administratorId,
       ]);
-      const target = requireVerifiedAdminCandidate(candidateRow);
+      const target = requireVerifiedAdminCandidate(candidateRow, {
+        allowSelfSuperAdmin: isSuperAdmin && applicantId === actor.id && administratorId === actor.id,
+      });
 
       let adminMembership = await memberFor(conn, communityId, target.id);
       const before = membershipState(adminMembership);

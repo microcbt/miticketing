@@ -82,28 +82,32 @@ export function PlatformStaff({ token, userRole }) {
       </p>
       {error && <p role="alert" className="error">{error}</p>}
       {message && <p role="status" className="success-msg">{message}</p>}
-      <form onSubmit={search} className="form-row">
-        <label>Find user by email, username or name
-          <input value={query} onChange={event => setQuery(event.target.value)} />
-        </label>
-        <button disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
+      <form onSubmit={search}>
+        <div className="inline-search-field">
+          <label>Find user by email, username or name
+            <input value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          <button type="submit" className="secondary" disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
+        </div>
       </form>
-      <label>User
-        <select value={selected || ''} onChange={event => { setSelected(event.target.value || null); setMessage(''); }}>
-          <option value="">Select a user</option>
-          {users.map(item => (
-            <option key={item.id} value={item.id}>
-              {item.name || item.email} — {item.email} · {roleLabels[item.role] || item.role}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>Platform role
-        <select value={role} onChange={event => setRole(event.target.value)}>
-          <option value="ops_admin">Ops Admin</option>
-          <option value="participant">Participant</option>
-        </select>
-      </label>
+      <div className="form-row">
+        <label>User
+          <select value={selected || ''} onChange={event => { setSelected(event.target.value || null); setMessage(''); }}>
+            <option value="">Select a user</option>
+            {users.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.name || item.email} — {item.email} · {roleLabels[item.role] || item.role}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>Platform role
+          <select value={role} onChange={event => setRole(event.target.value)}>
+            <option value="ops_admin">Ops Admin</option>
+            <option value="participant">Participant</option>
+          </select>
+        </label>
+      </div>
       {chosen && (
         <p>Current role: <strong>{roleLabels[chosen.role] || chosen.role}</strong></p>
       )}

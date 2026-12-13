@@ -50,7 +50,7 @@ import './designTokens.css';
 import './styles.css';
 import './workspace-selector.css';
 import './management.css';
-import { AppShell, EmptyState } from './AppShell';
+import { AppShell, EmptyState, DOCUMENTATION_URL } from './AppShell';
 import { ProtectedRoute } from './ProtectedRoute';
 import { isCommunityAdmin, managementNav, permittedManagementView } from './managementNav';
 import { HomeDashboard } from './HomeDashboard';
@@ -754,6 +754,7 @@ function PublicShell({ children, onSignIn }) {
         </div>
         <nav className="public-nav" aria-label="Public navigation">
           <button className="public-discover-link" onClick={discover}>Discover</button>
+          <a className="public-docs-link" href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Docs</a>
           <button className="public-sign-in" onClick={onSignIn}>Sign in / Create account</button>
         </nav>
       </header>
@@ -925,6 +926,11 @@ function AppRoutes() {
       navigate(VIEW_TO_PATH[permittedView] || '/organiser/dashboard', { replace: true });
     }
   }, [workspace, view, permittedView, location.pathname, navigate]);
+  useEffect(() => {
+    if (location.pathname === '/admin/platform' && isPlatformOfficer && workspace !== 'platform') {
+      setWorkspace('platform');
+    }
+  }, [location.pathname, isPlatformOfficer, workspace]);
 
   // Service worker + install prompt (disable SW in Vite dev server so HMR & dep optimization never cache-collide)
   useEffect(() => {

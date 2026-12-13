@@ -36,9 +36,9 @@
 | `GET` | `/api/v1/profiles/me` | Bearer | Get caller's personal profile and Impact summary | `200`, `401` |
 | `PATCH` | `/api/v1/profiles/me` | Bearer | Update personal profile (`display_name`, `bio`, `location`, `interests`, `skills`, `visibility`) | `200`, `401`, `422` |
 | `GET` | `/api/v1/profiles/:userId` | Optional | View visibility-filtered user profile | `200`, `404` |
-| `GET` | `/api/v1/profiles/organiser/me` | Bearer | **[Project 5]** Get caller's `organiser_profiles` record | `200`, `401`, `404` |
-| `PUT` | `/api/v1/profiles/organiser/me` | Bearer | **[Project 5]** Create or update caller's `organiser_profiles` record (`organisation_name`, `tagline`, `bio`, `website_url`, `contact_email`, `contact_phone`, `social_links`) | `200`, `401`, `422` |
-| `GET` | `/api/v1/profiles/organizers/:userId` | Optional | **[Project 5]** Public organiser profile enriched with `organiser_profile` + upcoming/past published events | `200`, `404` |
+| `GET` | `/api/v1/profiles/organiser/me` | Bearer | Get caller's `organiser_profiles` record | `200`, `401`, `404` |
+| `PUT` | `/api/v1/profiles/organiser/me` | Bearer | Create or update caller's `organiser_profiles` record (`organisation_name`, `tagline`, `bio`, `website_url`, `contact_email`, `contact_phone`, `social_links`) | `200`, `401`, `422` |
+| `GET` | `/api/v1/profiles/organizers/:userId` | Optional | Public organiser profile enriched with `organiser_profile` + upcoming/past published events | `200`, `404` |
 
 ---
 
@@ -72,12 +72,12 @@
 | `GET` | `/api/v1/events/:eventId/ticket-types` | Optional | List public (or all for maintainers) ticket tiers | `200`, `404` |
 | `POST` | `/api/v1/events/:eventId/ticket-types` | Owner/Admin | Create ticket tier (`name`, `price`, `currency`, `quantity`, `visibility`, `max_per_user`, `max_per_order`) | `201`, `403`, `422` |
 | `PATCH` | `/api/v1/events/:eventId/ticket-types/:ticketTypeId` | Owner/Admin | Update tier (`409` if price/currency changed after tickets issued) | `200`, `403`, `409`, `422` |
-| `DELETE` | `/api/v1/events/:eventId/ticket-types/:ticketTypeId` | Owner/Admin | **[Project 5]** Delete unused ticket tier (`409 Conflict` if any tickets exist) | `204`, `403`, `404`, `409` |
+| `DELETE` | `/api/v1/events/:eventId/ticket-types/:ticketTypeId` | Owner/Admin | Delete unused ticket tier (`409 Conflict` if any tickets exist) | `204`, `403`, `404`, `409` |
 | `POST` | `/api/v1/events/:eventId/orders` | Bearer | Reserve ticket order with `idempotency_key` (`FOR UPDATE` inventory lock) | `201`, `409`, `422` |
-| `GET` | `/api/v1/orders/me` (alias `/api/v1/reservations/me`) | Bearer | **[Project 5]** Paginated attendee booking history (`status`, `q`, `limit`, `offset`) | `200`, `401`, `422` |
-| `GET` | `/api/v1/orders/:orderId` | Bearer (Owner) | **[Project 5]** Order detail with joined event, venue, payment, and tickets | `200`, `403`, `404` |
-| `GET` | `/api/v1/events/:eventId/bookings` | Owner/Manager/Admin | **[Project 5]** Searchable event bookings (`status`, `ticket_type_id`, `q`) + SQL `COUNT/SUM/AVG/MIN/MAX` summary | `200`, `403`, `422` |
-| `PATCH` | `/api/v1/events/:eventId/bookings/:orderId` | Owner/Manager/Admin | **[Project 5]** Update booking status (`confirmed` / `cancelled`) with atomic lock ordering & audit | `200`, `403`, `404`, `409` |
+| `GET` | `/api/v1/orders/me` (alias `/api/v1/reservations/me`) | Bearer | Paginated attendee booking history (`status`, `q`, `limit`, `offset`) | `200`, `401`, `422` |
+| `GET` | `/api/v1/orders/:orderId` | Bearer (Owner) | Order detail with joined event, venue, payment, and tickets | `200`, `403`, `404` |
+| `GET` | `/api/v1/events/:eventId/bookings` | Owner/Manager/Admin | Searchable event bookings (`status`, `ticket_type_id`, `q`) + SQL `COUNT/SUM/AVG/MIN/MAX` summary | `200`, `403`, `422` |
+| `PATCH` | `/api/v1/events/:eventId/bookings/:orderId` | Owner/Manager/Admin | Update booking status (`confirmed` / `cancelled`) with atomic lock ordering & audit | `200`, `403`, `404`, `409` |
 | `GET` | `/api/v1/tickets/me` | Bearer | Caller's ticket wallet | `200`, `401` |
 | `GET` | `/api/v1/tickets/:ticketId` | Bearer (Holder/Maintainer) | Ticket detail + QR token + entitlements | `200`, `403`, `404` |
 | `POST` | `/api/v1/tickets/:ticketId/cancel` | Bearer (Holder) | Cancel free active ticket | `200`, `409` |

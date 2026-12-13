@@ -6,7 +6,13 @@ import { after, before, describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { createDatabase } from '../src/config/db.js';
 import { loadEnv } from '../src/config/env.js';
-import { InMemoryEmailSender } from '../src/integrations/notifications/email.js';
+import {
+  BrevoEmailSender,
+  getEmailSender,
+  InMemoryEmailSender,
+  ResendEmailSender,
+  SMTPEmailSender,
+} from '../src/integrations/notifications/email.js';
 import { createRateLimiters } from '../src/middleware/rateLimit.middleware.js';
 import * as googleIdentityService from '../src/services/googleIdentity.service.js';
 import { hashPasswordSync, hashToken } from '../src/utils/crypto.js';
@@ -480,5 +486,101 @@ describe('M2a Auth & Google OIDC API', () => {
       [localId]
     );
     assert.equal(linked.provider_subject, 'google-sub-link-user');
+  });
+
+  it('supports SMTP body preservation, Brevo/Resend HTTPS senders, and deployed email validation', async () => {
+    // 1. SMTPEmailSender.send preserves body text before footer
+    const smtpSender = new SMTPEmailSender({
+      host: 'smtp.example.com',
+      port: 2525,
+      username: 'user',
+      password: 'secret',
+      fromAddress: 'noreply@example.com',
+      config: testEnv,
+    });
+    const sentMail = [];
+    smtpSender.transporter = {
+      async sendMail(msg) {
+        sentMail.push(msg);
+      },
+    };
+    await smtpSender.send('user@example.com', 'Event Update', 'Your ticket is confirmed.');
+    assert.equal(sentMail.length, 1);
+    assert.match(sentMail[0].text, /^Your ticket is confirmed\./);
+
+    // 2. BrevoEmailSender sends HTTPS payload and surfaces HTTP errors with responseCode
+    const brevoCalls = [];
+    const brevoSender = new BrevoEmailSender({
+      apiKey: 'xkeysib-test-key',
+      fromAddress: 'noreply@example.com',
+      config: testEnv,
+      fetchImpl: async (url, init) => {
+        brevoCalls.push({ url, init: { ...init, body: JSON.parse(init.body) } });
+        return { ok: true, status: 201 };
+      },
+    });
+    await brevoSender.sendToken('newuser@example.com', 'Verify your MiTicketing email', 'tok-123');
+    assert.equal(brevoCalls.length, 1);
+    assert.equal(brevoCalls[0].url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(brevoCalls[0].init.headers['api-key'], 'xkeysib-test-key');
+    assert.equal(brevoCalls[0].init.body.to[0].email, 'newuser@example.com');
+    assert.match(brevoCalls[0].init.body.textContent, /verify-email\?token=tok-123/);
+
+    const failingBrevo = new BrevoEmailSender({
+      apiKey: 'xkeysib-test-key',
+      fromAddress: 'noreply@example.com',
+      config: testEnv,
+      fetchImpl: async () => ({ ok: false, status: 401 }),
+    });
+    await assert.rejects(
+      () => failingBrevo.send('user@example.com', 'Subj', 'Body'),
+      (err) => err.code === 'BREVO_HTTP_ERROR' && err.responseCode === 401
+    );
+
+    // 3. ResendEmailSender sends HTTPS payload and getEmailSender selects providers
+    const resendCalls = [];
+    const resendSender = new ResendEmailSender({
+      apiKey: 're_test_key',
+      fromAddress: 'noreply@example.com',
+      config: testEnv,
+      fetchImpl: async (url, init) => {
+        resendCalls.push({ url, init: { ...init, body: JSON.parse(init.body) } });
+        return { ok: true, status: 200 };
+      },
+    });
+    await resendSender.send('user@example.com', 'Reset', 'Hello world');
+    assert.equal(resendCalls[0].url, 'https://api.resend.com/emails');
+    assert.equal(resendCalls[0].init.headers.Authorization, 'Bearer re_test_key');
+    assert.match(resendCalls[0].init.body.text, /^Hello world/);
+
+    const stagingBase = {
+      ENVIRONMENT: 'staging',
+      DEBUG: 'false',
+      DB_CLIENT: 'mysql',
+      DATABASE_URL: 'mysql://u:p@db.example.com:3306/app?ssl-mode=REQUIRED',
+      SECRET_KEY: 's'.repeat(40),
+      CANONICAL_URL: 'https://staging.example.com',
+      FRONTEND_URL: 'https://staging.example.com',
+      STORAGE_PROVIDER: 's3',
+      STORAGE_BUCKET: 'bucket',
+      DISTRIBUTED_RATE_LIMIT_ENABLED: 'true',
+      REDIS_URL: 'rediss://:pass@redis.example.com:6380/0',
+      PAYMENT_PROVIDER: 'paystack',
+      PAYSTACK_SECRET_KEY: 'sk_test_123',
+      EMAIL_FROM_ADDRESS: 'noreply@example.com',
+    };
+    const brevoEnv = loadEnv({ ...stagingBase, EMAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'xkeysib-1' });
+    assert.ok(getEmailSender(brevoEnv) instanceof BrevoEmailSender);
+    const resendEnv = loadEnv({ ...stagingBase, EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_1' });
+    assert.ok(getEmailSender(resendEnv) instanceof ResendEmailSender);
+
+    assert.throws(
+      () => loadEnv({ ...stagingBase, EMAIL_PROVIDER: 'brevo' }),
+      /BREVO_API_KEY/
+    );
+    assert.throws(
+      () => loadEnv({ ...stagingBase, EMAIL_PROVIDER: 'unknown' }),
+      /Unsupported EMAIL_PROVIDER/
+    );
   });
 });

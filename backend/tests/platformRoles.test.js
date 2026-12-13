@@ -355,6 +355,134 @@ describe('Platform staff roles - ops_admin', () => {
     assert.equal(adminMem.status, 'active');
   });
 
+  it('allows super_admin to self-review and approve own super_admin community application', async () => {
+    const now = new Date();
+    const saOrgId = crypto.randomUUID();
+    const saCommId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
+       VALUES (?, ?, 'SA Own Org', 'sa-own-org', 0, 0, ?, ?)`,
+      [saOrgId, superAdmin.userId, now, now]
+    );
+    await db.execute(
+      `INSERT INTO communities (id, organization_id, submitted_by_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
+       VALUES (?, ?, ?, 'SA Own Comm', 'sa-own-comm', 1, 0, 'pending_review', 'open', ?, ?)`,
+      [saCommId, saOrgId, superAdmin.userId, now, now]
+    );
+
+    const res = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${saCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superAdmin.token}`,
+        },
+        body: JSON.stringify({
+          approve: true,
+          reason: 'Super Admin approving own community application',
+        }),
+      }
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.lifecycle_status, 'active');
+    assert.equal(body.is_active, true);
+
+    const saMem = await db.queryOne(
+      `SELECT role, status FROM memberships WHERE community_id = ? AND user_id = ?`,
+      [saCommId, superAdmin.userId]
+    );
+    assert.equal(saMem.role, 'admin');
+    assert.equal(saMem.status, 'active');
+  });
+
+  it('forbids ops_admin from denying super_admin application while allowing super_admin to deny ops_admin application', async () => {
+    await grantRole(baseUrl, superAdmin.token, officer.userId, 'ops_admin');
+    const now = new Date();
+
+    const saOrgId = crypto.randomUUID();
+    const saCommId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
+       VALUES (?, ?, 'SA Pending Org', 'sa-pending-org', 0, 0, ?, ?)`,
+      [saOrgId, superAdmin.userId, now, now]
+    );
+    await db.execute(
+      `INSERT INTO communities (id, organization_id, submitted_by_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
+       VALUES (?, ?, ?, 'SA Pending Comm', 'sa-pending-comm', 1, 0, 'pending_review', 'open', ?, ?)`,
+      [saCommId, saOrgId, superAdmin.userId, now, now]
+    );
+
+    const denySaRes = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${saCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${officer.token}`,
+        },
+        body: JSON.stringify({
+          approve: false,
+          reason: 'Ops Admin attempting to deny Super Admin application',
+        }),
+      }
+    );
+    assert.equal(denySaRes.status, 403);
+
+    const opsOrgId = crypto.randomUUID();
+    const opsCommId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
+       VALUES (?, ?, 'Ops Pending Org', 'ops-pending-org', 0, 0, ?, ?)`,
+      [opsOrgId, officer.userId, now, now]
+    );
+    await db.execute(
+      `INSERT INTO communities (id, organization_id, submitted_by_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
+       VALUES (?, ?, ?, 'Ops Pending Comm', 'ops-pending-comm', 1, 0, 'pending_review', 'open', ?, ?)`,
+      [opsCommId, opsOrgId, officer.userId, now, now]
+    );
+
+    const denyOpsRes = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${opsCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superAdmin.token}`,
+        },
+        body: JSON.stringify({
+          approve: false,
+          reason: 'Super Admin denying Ops Admin application',
+        }),
+      }
+    );
+    assert.equal(denyOpsRes.status, 200);
+    const rejected = await denyOpsRes.json();
+    assert.equal(rejected.lifecycle_status, 'rejected');
+    assert.equal(rejected.is_active, false);
+
+    // Rejected application can be reviewed again and approved
+    const reconsiderRes = await fetch(
+      `${baseUrl}/api/v1/admin/platform/governance/community/${opsCommId}/review`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${superAdmin.token}`,
+        },
+        body: JSON.stringify({
+          approve: true,
+          reason: 'Reconsidering and approving previously rejected application',
+        }),
+      }
+    );
+    assert.equal(reconsiderRes.status, 200);
+    const reconsidered = await reconsiderRes.json();
+    assert.equal(reconsidered.lifecycle_status, 'active');
+    assert.equal(reconsidered.is_active, true);
+  });
+
   it('still forbids ordinary participants from governance', async () => {
     const outsider = await createUser(db, testEnv, {
       email: 'pr-outsider@example.com', username: 'proutsider', displayName: 'PR Outsider',

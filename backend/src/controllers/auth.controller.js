@@ -13,7 +13,21 @@ import {
 } from '../utils/crypto.js';
 import { addDays, addHours, addMinutes } from '../utils/datetime.js';
 import { getClientIp, HttpError } from '../utils/http.js';
-import { emit } from '../utils/logger.js';
+import { captureException, emit } from '../utils/logger.js';
+
+function logEmailDeliveryError(operation, err, config) {
+  captureException(
+    err,
+    {
+      operation,
+      email_provider: config.emailProvider,
+      error_code: err?.code || null,
+      response_code: err?.responseCode || null,
+      command: err?.command || null,
+    },
+    config
+  );
+}
 
 export function serializeUser(user, profile) {
   return {
@@ -103,6 +117,7 @@ export async function register(req, res) {
     try {
       await emailSender.sendToken(email, 'Verify your MiTicketing email', verificationToken);
     } catch (err) {
+      logEmailDeliveryError('auth.register.verification_email', err, config);
       throw new HttpError(503, 'Verification email could not be sent; account was not created');
     }
 
@@ -217,7 +232,8 @@ export async function resendVerification(req, res) {
     const token = await createOneTimeToken(conn, user.id, 'email_verification', 24);
     try {
       await emailSender.sendToken(user.email, 'Verify your MiTicketing email', token);
-    } catch {
+    } catch (err) {
+      logEmailDeliveryError('auth.resend_verification.verification_email', err, config);
       throw new HttpError(503, 'Verification email could not be sent');
     }
   });

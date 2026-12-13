@@ -1,4 +1,4 @@
-# MiTicketing — Project Proposal (TECH4YOUTH Capstone Project 5)
+# MiTicketing — Project Proposal 
 
 ## 1. Application Name & Overview
 

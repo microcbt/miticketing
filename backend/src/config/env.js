@@ -144,6 +144,9 @@ export function loadEnv(overrides = {}) {
     stripeWebhookSecret: raw.STRIPE_WEBHOOK_SECRET || null,
 
     emailProvider: String(raw.EMAIL_PROVIDER || 'memory').toLowerCase(),
+    emailFromAddress: raw.EMAIL_FROM_ADDRESS || raw.SMTP_FROM_ADDRESS || null,
+    brevoApiKey: raw.BREVO_API_KEY || null,
+    resendApiKey: raw.RESEND_API_KEY || null,
     smtpHost: raw.SMTP_HOST || null,
     smtpPort: parseIntBounded(raw.SMTP_PORT, 587, 1, 65535, 'SMTP_PORT'),
     smtpUsername: raw.SMTP_USERNAME || null,
@@ -221,6 +224,10 @@ export function validateDeployedConfig(config) {
   if (config.paymentProvider === 'test') {
     throw new Error('The test payment provider is forbidden in staging and production');
   }
+  const supportedEmailProviders = new Set(['memory', 'smtp', 'brevo', 'resend']);
+  if (!supportedEmailProviders.has(config.emailProvider)) {
+    throw new Error(`Unsupported EMAIL_PROVIDER: ${config.emailProvider}`);
+  }
   if (config.emailProvider === 'memory') {
     throw new Error('A real email delivery provider is required in staging and production');
   }
@@ -235,6 +242,18 @@ export function validateDeployedConfig(config) {
   }
   if (config.emailProvider === 'smtp' && (!config.smtpHost || !config.smtpFromAddress)) {
     throw new Error('SMTP_HOST and SMTP_FROM_ADDRESS are required for SMTP');
+  }
+  if (
+    config.emailProvider === 'brevo' &&
+    (!config.brevoApiKey || !(config.emailFromAddress || config.smtpFromAddress))
+  ) {
+    throw new Error('BREVO_API_KEY and EMAIL_FROM_ADDRESS (or SMTP_FROM_ADDRESS) are required for Brevo');
+  }
+  if (
+    config.emailProvider === 'resend' &&
+    (!config.resendApiKey || !(config.emailFromAddress || config.smtpFromAddress))
+  ) {
+    throw new Error('RESEND_API_KEY and EMAIL_FROM_ADDRESS (or SMTP_FROM_ADDRESS) are required for Resend');
   }
   if (config.pushProvider === 'http' && !config.pushEndpoint) {
     throw new Error('PUSH_ENDPOINT is required for HTTP push');

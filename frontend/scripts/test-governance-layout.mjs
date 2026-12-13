@@ -24,6 +24,22 @@ test('platform workflow includes inspection, administrator assignment and modera
   assert.match(source, /isPlatformOfficerRole\(userRole\)/);
   assert.match(source, /isSuperAdmin && section === 'categories'/);
   assert.match(source, /view|section/);
+  assert.match(source, /className="inline-search-field"/);
+  assert.match(source, /<option key=\{value\} value=\{value\}>\{value\.replaceAll\('_', ' '\)\}<\/option>/);
+  assert.match(source, /<div className="form-actions"><button disabled=\{loading\}>Search<\/button><\/div>/);
+  assert.match(read('management.css'), /\.inline-search-field/);
+  const promo = read('PromotionManager.jsx');
+  assert.match(promo, /className="inline-search-field"/);
+  assert.match(promo, /Starts at \(local time\)/);
+  assert.match(promo, /Ends at \(local time\)/);
+  const ceilings = read('PlatformPointCeilings.jsx');
+  assert.match(ceilings, /className="definition-list"/);
+  assert.match(ceilings, /className="form-actions"/);
+  const staff = read('PlatformStaff.jsx');
+  assert.match(staff, /className="inline-search-field"/);
+  assert.match(staff, /className="form-row"/);
+  assert.match(source, /selected\.submitted_by\.id === currentUserId && !isSuperAdmin/);
+  assert.match(source, /isSuperAdmin \|\| selected\.submitted_by\?\.role !== 'super_admin'/);
   assert.doesNotMatch(source, /window.confirm|alert\(/);
 });
 test('community creation separates reviewed applications from organization-scoped expansion', () => {
@@ -32,7 +48,7 @@ test('community creation separates reviewed applications from organization-scope
   const platform = read('PlatformGovernance.jsx');
   for (const text of ['Create or apply for community', 'Save server draft', 'Submit for Platform review', 'pending_review', 'organization_id', 'Platform review']) assert.ok(`${lifecycle}${creation}`.includes(text), text);
   for (const text of ['Review application', 'Approve application', 'Reject application', 'initial_admin_user_id', 'verified initial Community Admin']) assert.ok(platform.includes(text), text);
-  assert.match(platform, /lifecycle_status === 'pending_review'/);
+  assert.match(platform, /\['pending_review',\s*'rejected'\]\.includes\(selected\.lifecycle_status\)/);
 });
 test('confirmation uses native modal focus, Escape, reason validation and restoration', () => {
   const source = read('GovernanceConfirm.jsx');

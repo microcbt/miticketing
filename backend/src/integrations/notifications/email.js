@@ -67,6 +67,28 @@ export class InMemoryEmailSender {
   }
 }
 
+export function formatPlainEmailBody(body) {
+  return body ? `${body}${EMAIL_FOOTER_TEXT}` : EMAIL_FOOTER_TEXT.trimStart();
+}
+
+async function postJsonEmail(url, headers, payload, { providerName, errorCode, fetchImpl = fetch }) {
+  const response = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const err = new Error(`${providerName} email delivery failed with status ${response.status}`);
+    err.code = errorCode;
+    err.responseCode = response.status;
+    throw err;
+  }
+}
+
 export class SMTPEmailSender {
   constructor({ host, port = 587, username = null, password = null, fromAddress, config = env }) {
     this.host = host;
@@ -81,6 +103,8 @@ export class SMTPEmailSender {
       secure: port === 465,
       requireTLS: port !== 465,
       connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       ...(username ? { auth: { user: username, pass: password || '' } } : {}),
     });
   }
@@ -90,7 +114,7 @@ export class SMTPEmailSender {
       from: this.fromAddress,
       to: recipient,
       subject,
-      text: `${EMAIL_FOOTER_TEXT}`,
+      text: formatPlainEmailBody(body),
     });
   }
 
@@ -106,9 +130,79 @@ export class SMTPEmailSender {
   }
 }
 
+export class BrevoEmailSender {
+  constructor({ apiKey, fromAddress, senderName = null, config = env, fetchImpl = fetch }) {
+    this.apiKey = apiKey;
+    this.fromAddress = fromAddress;
+    this.senderName = senderName || config.appName || 'MiTicketing';
+    this.config = config;
+    this.fetchImpl = fetchImpl;
+  }
+
+  async _deliver(recipient, subject, { text, html = null }) {
+    const payload = {
+      sender: { name: this.senderName, email: this.fromAddress },
+      to: [{ email: recipient }],
+      subject,
+      textContent: text,
+      ...(html ? { htmlContent: html } : {}),
+    };
+    await postJsonEmail(
+      'https://api.brevo.com/v3/smtp/email',
+      { 'api-key': this.apiKey, Accept: 'application/json' },
+      payload,
+      { providerName: 'Brevo', errorCode: 'BREVO_HTTP_ERROR', fetchImpl: this.fetchImpl }
+    );
+  }
+
+  async send(recipient, subject, body) {
+    await this._deliver(recipient, subject, { text: formatPlainEmailBody(body) });
+  }
+
+  async sendToken(recipient, subject, token) {
+    const { text, html } = tokenEmailContent(subject, token, this.config);
+    await this._deliver(recipient, subject, { text, html });
+  }
+}
+
+export class ResendEmailSender {
+  constructor({ apiKey, fromAddress, config = env, fetchImpl = fetch }) {
+    this.apiKey = apiKey;
+    this.fromAddress = fromAddress;
+    this.config = config;
+    this.fetchImpl = fetchImpl;
+  }
+
+  async _deliver(recipient, subject, { text, html = null }) {
+    const payload = {
+      from: this.fromAddress,
+      to: [recipient],
+      subject,
+      text,
+      ...(html ? { html } : {}),
+    };
+    await postJsonEmail(
+      'https://api.resend.com/emails',
+      { Authorization: `Bearer ${this.apiKey}` },
+      payload,
+      { providerName: 'Resend', errorCode: 'RESEND_HTTP_ERROR', fetchImpl: this.fetchImpl }
+    );
+  }
+
+  async send(recipient, subject, body) {
+    await this._deliver(recipient, subject, { text: formatPlainEmailBody(body) });
+  }
+
+  async sendToken(recipient, subject, token) {
+    const { text, html } = tokenEmailContent(subject, token, this.config);
+    await this._deliver(recipient, subject, { text, html });
+  }
+}
+
 const defaultEmailSender = new InMemoryEmailSender(env);
 
 export function getEmailSender(config = env) {
+  const fromAddress = config.emailFromAddress || config.smtpFromAddress;
   if (config.emailProvider === 'smtp') {
     if (!config.smtpHost || !config.smtpFromAddress) {
       throw new Error('SMTP email provider is not configured');
@@ -122,5 +216,29 @@ export function getEmailSender(config = env) {
       config,
     });
   }
-  return defaultEmailSender;
+  if (config.emailProvider === 'brevo') {
+    if (!config.brevoApiKey || !fromAddress) {
+      throw new Error('Brevo email provider is not configured');
+    }
+    return new BrevoEmailSender({
+      apiKey: config.brevoApiKey,
+      fromAddress,
+      senderName: config.appName,
+      config,
+    });
+  }
+  if (config.emailProvider === 'resend') {
+    if (!config.resendApiKey || !fromAddress) {
+      throw new Error('Resend email provider is not configured');
+    }
+    return new ResendEmailSender({
+      apiKey: config.resendApiKey,
+      fromAddress,
+      config,
+    });
+  }
+  if (config.emailProvider === 'memory') {
+    return defaultEmailSender;
+  }
+  throw new Error(`Unsupported email provider: ${config.emailProvider}`);
 }
