@@ -1,6 +1,6 @@
 # Migration safety workflow
 
-For Alembic and schema changes. The permanent rules in `docs/AGENTS.md` apply throughout.
+For Alembic and schema changes. The product rules in `docs/platform/PROJECT_PROPOSAL.md` apply throughout.
 
 ## 1. Establish the graph
 

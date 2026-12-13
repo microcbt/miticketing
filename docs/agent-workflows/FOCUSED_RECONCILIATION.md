@@ -10,8 +10,8 @@ For a bounded feature, bug, or single-domain reconciliation. For schema changes 
 ## 2. Scope the reading
 
 * Read only the specification sections that govern the domain.
-* Inspect the existing implementation and tests, plus the newest relevant `BUILD_STATUS.md` entry and matching `docs/` domain document.
-* Do not read `docs/TRACEABILITY_MATRIX.md`, other dated reconciliation documents, or the rest of the repository unless the evidence leads there.
+* Inspect the existing implementation and tests, plus the newest relevant `BUILD_STATUS.md` entry and matching `docs/platform/` document.
+* Do not read the rest of the repository unless the evidence leads there.
 
 ## 3. Reproduce or trace
 

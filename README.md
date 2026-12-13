@@ -109,8 +109,4 @@ node backend/scripts/notification-worker.js
 - **Frontend unit & contract scripts:** `node --test frontend/scripts/test-*.mjs frontend/src/__tests__/*.test.js`
 - **Playwright browser E2E:** `npm --workspace frontend run test:e2e`
 
-Additional architecture, verification, and external integration documents:
-- `docs/TRACEABILITY_MATRIX.md`
-- `docs/EXTERNAL_VERIFICATION_RUNBOOK.md`
-- `docs/EXTERNAL_VERIFICATION_MANIFEST.md`
-- `docs/EXTERNAL_INTEGRATION_SETUP.md`
+Additional architecture and integration references are available in the app documentation (`/docs`) and under `docs/platform/`.

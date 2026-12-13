@@ -1,6 +1,6 @@
 # Reusable agent workflows
 
-Load only the workflow relevant to the current task. The permanent rules in `docs/AGENTS.md` apply to all of them.
+Load only the workflow relevant to the current task. The product rules in `docs/platform/PROJECT_PROPOSAL.md` apply to all of them.
 
 | Workflow | Use for |
 | --- | --- |
