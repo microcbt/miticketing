@@ -16,7 +16,7 @@
 
 ---
 
-## 2. Authentication, Google OIDC & Profiles (incl. Project 5 Organiser Profiles)
+## 2. Authentication, Google OIDC & Profiles (incl. Organiser Profiles)
 
 | Method | Path | Auth | Description | Status Codes |
 | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@
 
 ---
 
-## 4. Ticket Types, Orders, Booking History & Organiser Bookings (incl. Project 5)
+## 4. Ticket Types, Orders, Booking History & Organiser Bookings
 
 | Method | Path | Auth | Description | Status Codes |
 | --- | --- | --- | --- | --- |

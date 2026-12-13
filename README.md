@@ -69,12 +69,12 @@ The backend is authoritative for authentication (`bcryptjs` + HS256 JWT bound to
 
 - The REST API is prefixed `/api/v1` (plus `/health` and `/health/validate`).
 - Login returns bearer access/refresh tokens (`Authorization: Bearer <access-token>`), bound to `auth_sessions` (`sid`) so logout and refresh rotation revoke prior tokens.
-- Full endpoint documentation and Postman collection are under `docs/capstone/`:
-  - `docs/capstone/PROJECT_PROPOSAL.md`
-  - `docs/capstone/WIREFRAMES_AND_USER_JOURNEYS.md`
-  - `docs/capstone/DATABASE_DESIGN.md`
-  - `docs/capstone/API_DOCUMENTATION.md`
-  - `docs/capstone/MiTicketing_Project5_Postman_Collection.json`
+- Full endpoint documentation is available in the app at `/docs`. An importable Postman collection and the supporting design notes are under `docs/platform/`:
+  - `docs/platform/PROJECT_PROPOSAL.md`
+  - `docs/platform/WIREFRAMES_AND_USER_JOURNEYS.md`
+  - `docs/platform/DATABASE_DESIGN.md`
+  - `docs/platform/API_DOCUMENTATION.md`
+  - `docs/platform/MiTicketing_Postman_Collection.json`
 
 ## Payments
 

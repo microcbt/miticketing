@@ -1119,7 +1119,7 @@ CREATE TABLE IF NOT EXISTS personal_archives (
 );
 CREATE INDEX IF NOT EXISTS ix_personal_archive_owner_type ON personal_archives (user_id, item_type);
 
--- 58. organiser_profiles (TECH4YOUTH Project 5 Extension)
+-- 58. organiser_profiles (organiser identity extension)
 CREATE TABLE IF NOT EXISTS organiser_profiles (
   id TEXT NOT NULL PRIMARY KEY,
   user_id TEXT NOT NULL UNIQUE,

@@ -1148,7 +1148,7 @@ CREATE TABLE IF NOT EXISTS personal_archives (
   CONSTRAINT fk_personal_archives_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 58. organiser_profiles (TECH4YOUTH Project 5 Extension)
+-- 58. organiser_profiles (organiser identity extension)
 CREATE TABLE IF NOT EXISTS organiser_profiles (
   id CHAR(36) NOT NULL PRIMARY KEY,
   user_id CHAR(36) NOT NULL,

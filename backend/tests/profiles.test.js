@@ -48,7 +48,7 @@ async function createUser(db, testEnv, { email, username, displayName, visibilit
   return { userId, token };
 }
 
-describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
+describe('M2a Profiles & Organiser Profiles API', () => {
   let db;
   let app;
   let server;
@@ -76,7 +76,7 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
     if (db) await db.close();
   });
 
-  it('supports Project 5 organiser_profiles GET/PUT /profiles/organiser/me and enriched /profiles/organizers/:userId', async () => {
+  it('supports organiser_profiles GET/PUT /profiles/organiser/me and enriched /profiles/organizers/:userId', async () => {
     const organiser = await createUser(db, testEnv, {
       email: 'org@example.com',
       username: 'orgone',
@@ -109,20 +109,20 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
         Authorization: `Bearer ${organiser.token}`,
       },
       body: JSON.stringify({
-        organisation_name: 'Tech4Youth Abuja',
+        organisation_name: 'Abuja Community Hub',
         tagline: 'Building digital skills',
         bio: 'Community tech hub',
-        website_url: 'https://tech4youth.example.com',
-        contact_email: 'hello@tech4youth.example.com',
+        website_url: 'https://abujacommunity.example.com',
+        contact_email: 'hello@abujacommunity.example.com',
         contact_phone: '+2348000000000',
-        social_links: { twitter: 'https://x.com/tech4youth' },
+        social_links: { twitter: 'https://x.com/abujacommunity' },
       }),
     });
     assert.equal(put1.status, 200);
     const put1Body = await put1.json();
-    assert.equal(put1Body.organisation_name, 'Tech4Youth Abuja');
+    assert.equal(put1Body.organisation_name, 'Abuja Community Hub');
     assert.equal(put1Body.user_id, organiser.userId);
-    assert.deepEqual(put1Body.social_links, { twitter: 'https://x.com/tech4youth' });
+    assert.deepEqual(put1Body.social_links, { twitter: 'https://x.com/abujacommunity' });
 
     // 4. Second PUT updates the same 1:1 row cleanly
     const put2 = await fetch(`${baseUrl}/api/v1/profiles/organiser/me`, {
@@ -132,14 +132,14 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
         Authorization: `Bearer ${organiser.token}`,
       },
       body: JSON.stringify({
-        organisation_name: 'Tech4Youth Nigeria',
+        organisation_name: 'Nigeria Community Hub',
         tagline: '',
       }),
     });
     assert.equal(put2.status, 200);
     const put2Body = await put2.json();
     assert.equal(put2Body.id, put1Body.id);
-    assert.equal(put2Body.organisation_name, 'Tech4Youth Nigeria');
+    assert.equal(put2Body.organisation_name, 'Nigeria Community Hub');
     assert.equal(put2Body.tagline, null);
 
     const auditCount = await db.queryOne(
@@ -182,17 +182,17 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
     const privCommId = crypto.randomUUID();
     await db.execute(
       `INSERT INTO organizations (id, owner_id, name, slug, is_verified, is_active, created_at, updated_at)
-       VALUES (?, ?, 'Org', 'org-p5', 1, 1, ?, ?)`,
+       VALUES (?, ?, 'Org', 'org-fix', 1, 1, ?, ?)`,
       [orgId, organiser.userId, now, now]
     );
     await db.execute(
       `INSERT INTO communities (id, organization_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
-       VALUES (?, ?, 'Public Comm', 'pub-comm-p5', 1, 1, 'active', 'open', ?, ?)`,
+       VALUES (?, ?, 'Public Comm', 'pub-comm-fix', 1, 1, 'active', 'open', ?, ?)`,
       [pubCommId, orgId, now, now]
     );
     await db.execute(
       `INSERT INTO communities (id, organization_id, name, slug, is_public, is_active, lifecycle_status, membership_access, created_at, updated_at)
-       VALUES (?, ?, 'Private Comm', 'priv-comm-p5', 0, 1, 'active', 'invite_only', ?, ?)`,
+       VALUES (?, ?, 'Private Comm', 'priv-comm-fix', 0, 1, 'active', 'invite_only', ?, ?)`,
       [privCommId, orgId, now, now]
     );
     const pastStart = new Date(now.getTime() - 48 * 3600 * 1000);
@@ -202,17 +202,17 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
 
     await db.execute(
       `INSERT INTO events (id, community_id, organizer_id, title, slug, description, category, tags, starts_at, ends_at, location_type, status, required_verification_methods, peer_eligibility_statuses, created_at, updated_at)
-       VALUES (?, ?, ?, 'Past Public Event', 'past-pub-p5', 'Desc 1', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
+       VALUES (?, ?, ?, 'Past Public Event', 'past-pub-fix', 'Desc 1', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
       [crypto.randomUUID(), pubCommId, organiser.userId, pastStart, pastEnd, now, now]
     );
     await db.execute(
       `INSERT INTO events (id, community_id, organizer_id, title, slug, description, category, tags, starts_at, ends_at, location_type, status, required_verification_methods, peer_eligibility_statuses, created_at, updated_at)
-       VALUES (?, ?, ?, 'Upcoming Public Event', 'up-pub-p5', 'Desc 2', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
+       VALUES (?, ?, ?, 'Upcoming Public Event', 'up-pub-fix', 'Desc 2', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
       [crypto.randomUUID(), pubCommId, organiser.userId, futStart, futEnd, now, now]
     );
     await db.execute(
       `INSERT INTO events (id, community_id, organizer_id, title, slug, description, category, tags, starts_at, ends_at, location_type, status, required_verification_methods, peer_eligibility_statuses, created_at, updated_at)
-       VALUES (?, ?, ?, 'Private Event', 'priv-p5', 'Desc 3', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
+       VALUES (?, ?, ?, 'Private Event', 'priv-fix', 'Desc 3', 'technology', '[]', ?, ?, 'online', 'published', '[]', '[]', ?, ?)`,
       [crypto.randomUUID(), privCommId, organiser.userId, futStart, futEnd, now, now]
     );
 
@@ -225,7 +225,7 @@ describe('M2a Profiles & Project 5 Organiser Profiles API', () => {
     const pubBody = await publicRes.json();
     assert.equal(pubBody.name, 'Organiser One');
     assert.equal(pubBody.verification_status, 'verified');
-    assert.equal(pubBody.organiser_profile.organisation_name, 'Tech4Youth Nigeria');
+    assert.equal(pubBody.organiser_profile.organisation_name, 'Nigeria Community Hub');
     assert.equal(pubBody.past_events.length, 1);
     assert.equal(pubBody.upcoming_events.length, 1);
     assert.equal(pubBody.events.length, 2);

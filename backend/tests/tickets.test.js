@@ -135,7 +135,7 @@ async function seedEventFixture(db, env) {
   return { organizer, doorStaff, buyer1, buyer2, commId, eventId };
 }
 
-describe('M2c Ticketing, Transfers, Entitlements & P5 Ticket Type Delete', () => {
+describe('M2c Ticketing, Transfers, Entitlements & Ticket Type Delete', () => {
   let db;
   let app;
   let server;

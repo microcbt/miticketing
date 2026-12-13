@@ -48,7 +48,7 @@ async function seedUser(db, env, { email, username, displayName, role = 'partici
   return { userId, token, email, username };
 }
 
-describe('M2c Project 5 Bookings & Orders Endpoints', () => {
+describe('M2c Bookings & Orders Endpoints', () => {
   let db;
   let app;
   let server;

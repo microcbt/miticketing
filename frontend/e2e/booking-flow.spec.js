@@ -12,7 +12,7 @@ async function switchToManagement(page) {
   await page.getByRole('complementary', { name: 'Workspace navigation' }).getByRole('option', { name: 'E2E Community', exact: true }).click();
 }
 
-test('Project 5 organiser profile, ticket type deletion (409 vs 204), booking history, and event bookings management', async ({ page }) => {
+test('Organiser profile, ticket type deletion (409 vs 204), booking history, and event bookings management', async ({ page }) => {
   // 1. Organiser sets up Organiser Profile & views Public Organiser Profile
   await signIn(page, 'e2e-organizer@example.com');
   await page.locator('.sidebar').getByRole('button', { name: 'Profile', exact: true }).click();

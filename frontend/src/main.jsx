@@ -59,6 +59,7 @@ import { SponsoredPlacement } from './SponsoredPlacement';
 import { EventSupport } from './EventSupport';
 import { ManagedEventSelector } from './ManagedEventSelector';
 import { PasswordInput } from './PasswordInput';
+const Docs = lazy(() => import('./Docs').then(m => ({ default: m.Docs })));
 import { GoogleButton, GoogleReturn, PasswordRecovery } from './AuthRecovery';
 import { useRevealFocus } from './RevealFocus';
 import { archiveItem, usePersonalArchive } from './PersonalHistory';
@@ -734,7 +735,7 @@ const RIPPLES = [
   ['Join community projects', 'Records your impact.'],
 ];
 
-function PublicShell({ children, onSignIn }) {
+function PublicShell({ children, onSignIn, minimal = false }) {
   const navigate = useNavigate();
   const discover = () => {
     const el = document.getElementById('public-discovery');
@@ -754,11 +755,13 @@ function PublicShell({ children, onSignIn }) {
         </div>
         <nav className="public-nav" aria-label="Public navigation">
           <button className="public-discover-link" onClick={discover}>Discover</button>
-          <a className="public-docs-link" href={DOCUMENTATION_URL} target="_blank" rel="noopener noreferrer">Docs</a>
+          <a className="public-docs-link" href={DOCUMENTATION_URL} onClick={(event) => { event.preventDefault(); navigate('/docs'); }}>Docs</a>
           <button className="public-sign-in" onClick={onSignIn}>Sign in / Create account</button>
         </nav>
       </header>
       <main id="main" className="public-main">
+        {minimal ? children : (
+          <>
         <section className="public-hero" aria-labelledby="public-hero-title">
           <div className="public-hero-copy">
             <p className="public-kicker"><span aria-hidden="true" />Micro Impacts Ticketing</p>
@@ -786,6 +789,8 @@ function PublicShell({ children, onSignIn }) {
           </ul>
         </section>
         <section id="public-discovery" className="public-discovery">{children}</section>
+          </>
+        )}
       </main>
     </div>
   );
@@ -1229,6 +1234,22 @@ function AppRoutes() {
       {/* Auth routes */}
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <Auth initialMode="login" onLogin={signIn} />} />
       <Route path="/register" element={session ? <Navigate to="/" replace /> : <Auth initialMode="register" onLogin={signIn} />} />
+
+      {/* Documentation */}
+      <Route
+        path="/docs"
+        element={
+          session ? (
+            wrapAppShell(<Docs />)
+          ) : (
+            <PublicShell minimal onSignIn={() => navigate('/login')}>
+              <Suspense fallback={<PageLoader label="Loading documentation…" />}>
+                <Docs />
+              </Suspense>
+            </PublicShell>
+          )
+        }
+      />
 
       {/* Payment return route */}
       <Route

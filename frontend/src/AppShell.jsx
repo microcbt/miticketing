@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
-export const DOCUMENTATION_URL = 'https://github.com/microcbt/miticketing/blob/main/docs/capstone/API_DOCUMENTATION.md';
+export const DOCUMENTATION_URL = '/docs';
 
 export const participantNav = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -225,6 +226,7 @@ export function AppShell({
   isPlatformOfficer,
   onWorkspaceChange }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const navigate = useNavigate();
   const sheetRef = useRef(null);
   useEffect(() => {
     if (!moreOpen) return;
@@ -279,8 +281,7 @@ export function AppShell({
           <a
             className="docs-link"
             href={DOCUMENTATION_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={(event) => { event.preventDefault(); navigate('/docs'); }}
             title="Documentation"
           >
             <span aria-hidden="true">📄</span> Docs

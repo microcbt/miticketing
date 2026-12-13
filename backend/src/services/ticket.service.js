@@ -474,7 +474,7 @@ export async function updateTicketType(db, eventId, ticketTypeId, payload, user)
 }
 
 /**
- * Project 5 Extension: Delete ticket type (409 Conflict if any tickets row references it).
+ * Organiser extension: Delete ticket type (409 Conflict if any tickets row references it).
  */
 export async function deleteTicketType(db, eventId, ticketTypeId, user) {
   const event = await manageEvent(db, eventId, user);

@@ -9,12 +9,12 @@
 
 ---
 
-## 2. Entity-Relationship Diagram (Core Project 5 + MiTicketing Entities)
+## 2. Entity-Relationship Diagram (Core Entities)
 
 ```mermaid
 erDiagram
   users ||--o| profiles : "1:1 user_id"
-  users ||--o| organiser_profiles : "1:1 user_id (Project 5)"
+  users ||--o| organiser_profiles : "1:1 user_id"
   users ||--o{ auth_sessions : "1:N"
   users ||--o{ organizations : "owns"
   organizations ||--o{ communities : "1:N"
@@ -54,7 +54,7 @@ erDiagram
 
 | Domain | Tables |
 | --- | --- |
-| **Auth, Sessions & Profiles (7)** | `users`, `profiles`, `organiser_profiles` *(Project 5)*, `auth_sessions`, `auth_tokens`, `external_identities`, `google_auth_flows`, `notification_preferences` *(8 total incl. prefs)* |
+| **Auth, Sessions & Profiles (7)** | `users`, `profiles`, `organiser_profiles`, `auth_sessions`, `auth_tokens`, `external_identities`, `google_auth_flows`, `notification_preferences` *(8 total incl. prefs)* |
 | **Communities & Governance (3)** | `organizations`, `communities`, `memberships` |
 | **Events, Venues & Staff (4)** | `venues`, `events`, `event_staff`, `event_bookmarks` |
 | **Ticketing, Orders & Entitlements (7)** | `ticket_types`, `orders`, `tickets`, `ticket_transfers`, `entitlements`, `ticket_entitlements`, `entitlement_redemptions` |
@@ -69,7 +69,7 @@ erDiagram
 
 ---
 
-## 4. Key Project 5 Table Definitions
+## 4. Key Table Definitions
 
 ### 4.1 `organiser_profiles` (1:1 with `users`)
 

@@ -1769,7 +1769,7 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
   .public-brand-name { font-size: 1.05rem; }
   .public-brand-tagline { font-size: .45rem; }
   .public-nav { gap: .5rem; }
-  .public-discover-link, .public-docs-link { display: none; }
+  .public-discover-link { display: none; }
   .public-sign-in, .public-sign-in:hover:not(:disabled) { padding: .58rem .7rem; font-size: .72rem; }
   .public-hero {
     min-height: auto;
