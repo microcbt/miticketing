@@ -4,12 +4,12 @@
 
 **Application Name:** **MiTicketing** (Micro Impacts Ticketing; short name MIT)  
 **Tagline:** *Every Ripple Counts.*  
-**Brand promise:** Every event, every member, every contribution and every impact matters.  
+**Brand promise:** Every member, every event, every contribution creates impacts that matters. Micro Impact Ticketing records, measures and recognizes your participation, turning individual actions into measurable collective impact for the growth of your organization.  
 **Scope:** Event management and ticket booking, extended with community governance, verified attendance, tasks, contributions, Impact Points, and recognition.
 
 MiTicketing is a mobile-first, multi-tenant full-stack web platform built with **React + Vite (JavaScript + `react-router-dom`)**, **Node.js + Express.js**, and **MySQL 8.4 (`mysql2/promise` with direct parameterised SQL queries)**. It enables event organisers and community administrators to publish events, configure ticket tiers, manage bookings and revenue aggregates, validate admission via QR codes and geofenced attendance, and reward verified community participation.
 
-MiTicketing is a unified platform that records, measures and recognises every member's participation, effort and contribution, turning individual actions into measurable collective impact. Every member's activity creates a measurable ripple:
+Every member's activity creates a measurable ripple:
 
 - Attending an event earns participation records.
 - Volunteering records hours contributed.

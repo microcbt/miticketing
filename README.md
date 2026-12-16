@@ -2,7 +2,7 @@
 
 **MiTicketing — Micro Impacts Ticketing** (short name: MIT). *Every Ripple Counts.*
 
-**Brand promise:** Every event, every member, every contribution and every impact matters. MiTicketing is a unified platform that records, measures and recognises every member's participation, effort and contribution, turning individual actions into measurable collective impact.
+**Brand promise:** Every member, every event, every contribution creates impacts that matters. Micro Impact Ticketing records, measures and recognizes your participation, turning individual actions into measurable collective impact for the growth of your organization.
 
 Every member's activity creates a measurable ripple:
 
