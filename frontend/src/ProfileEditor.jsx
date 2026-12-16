@@ -88,7 +88,7 @@ export function ProfileEditor({ token }) {
         <div className="page-header">
           <div className="page-header-text">
             <p className="eyebrow">Account</p>
-            <h1>Member profile &amp; settings</h1>
+            <h1>Profile &amp; settings</h1>
           </div>
         </div>
         <p role="status" className="text-muted">Loading profile…</p>
@@ -102,7 +102,7 @@ export function ProfileEditor({ token }) {
         <div className="page-header">
           <div className="page-header-text">
             <p className="eyebrow">Account</p>
-            <h1>Member profile &amp; settings</h1>
+            <h1>Profile &amp; settings</h1>
           </div>
         </div>
         <p role="alert" className="error">{error}</p>
@@ -127,7 +127,7 @@ export function ProfileEditor({ token }) {
       <div className="page-header">
         <div className="page-header-text">
           <p className="eyebrow">Account</p>
-          <h1>Member profile &amp; settings</h1>
+          <h1>Profile &amp; settings</h1>
           <p>Manage your member profile and inspect your verified event participation and contribution history.</p>
         </div>
         <div className="page-header-actions">

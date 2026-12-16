@@ -67,7 +67,7 @@ export function Recognition({ token, communityId }) {
         <div className="page-header">
           <div className="page-header-text">
             <p className="eyebrow">Recognition</p>
-            <h1>Achievements &amp; contribution history</h1>
+            <h1>Achievements</h1>
           </div>
         </div>
         <p role="status" className="text-muted">Loading your achievements…</p>
@@ -81,7 +81,7 @@ export function Recognition({ token, communityId }) {
         <div className="page-header">
           <div className="page-header-text">
             <p className="eyebrow">Recognition</p>
-            <h1>Achievements &amp; contribution history</h1>
+            <h1>Achievements</h1>
           </div>
         </div>
         <p role="alert" className="error">{error}</p>
@@ -117,7 +117,7 @@ export function Recognition({ token, communityId }) {
       <div className="page-header">
         <div className="page-header-text">
           <p className="eyebrow">Recognition</p>
-          <h1>Achievements &amp; contribution history</h1>
+          <h1>Achievements</h1>
           <p>Your verified event participation, completed assignments, volunteering, badges, milestones, and rank progression.</p>
         </div>
         {!communityId && communities.length > 0 && (
