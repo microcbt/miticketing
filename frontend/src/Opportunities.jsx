@@ -7,8 +7,9 @@ import { PersonalHistory } from './PersonalHistory';
 const DIMENSION_COLORS = {
   service: 'chip-teal',
   leadership: 'chip-blue',
-  community: 'chip-green',
-  academic: 'chip-yellow' };
+  participation: 'chip-green',
+  contribution: 'chip-yellow',
+  execution: 'chip-blue' };
 
 const REG_STATUS_MAP = {
   registered: { label: 'Registered', color: 'chip-blue' },

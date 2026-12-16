@@ -28,12 +28,19 @@ export function serializeOpportunity(row) {
 
 export function serializeRegistration(row) {
   if (!row) return null;
-  return {
+  const serialized = {
     id: String(row.id),
     opportunity_id: String(row.opportunity_id),
     participant_id: String(row.participant_id),
     status: row.status,
   };
+  if (row.display_name !== undefined) {
+    serialized.display_name = row.display_name || null;
+  }
+  if (row.username !== undefined) {
+    serialized.username = row.username || null;
+  }
+  return serialized;
 }
 
 export async function getAvailableOpportunity(db, opportunityId) {
@@ -430,7 +437,11 @@ export async function listRegistrations(db, opportunityId, user) {
   const item = await getAvailableOpportunity(db, opportunityId);
   await requireCommunityRole(db, item.community_id, user, 'admin');
   const rows = await db.query(
-    `SELECT * FROM opportunity_registrations WHERE opportunity_id = ? ORDER BY created_at ASC`,
+    `SELECT r.*, p.display_name, p.username
+     FROM opportunity_registrations r
+     LEFT JOIN profiles p ON p.user_id = r.participant_id
+     WHERE r.opportunity_id = ?
+     ORDER BY r.created_at ASC`,
     [item.id]
   );
   return rows.map(serializeRegistration);

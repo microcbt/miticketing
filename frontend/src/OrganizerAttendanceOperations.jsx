@@ -207,7 +207,20 @@ export function OrganizerAttendanceOperations({ token, eventId }) {
             <div role="status"><div style={{ textAlign: 'center', padding: '1.5rem 1rem' }}>
               <span style={{ fontSize: '3rem' }} aria-hidden="true">{result.result === 'valid' ? '✅' : result.result === 'already_used' ? '⚠️' : '❌'}</span>
               <p style={{ marginTop: '.75rem', marginBottom: '.5rem' }}><span className={`chip ${resultColor}`} style={{ fontSize: '.9rem', padding: '.35rem .85rem' }}>{result.result === 'valid' ? 'Valid — entry granted' : result.result === 'already_used' ? 'Already used' : result.result}</span></p>
-              {result.ticket && <div style={{ marginTop: '1rem', fontSize: '.875rem', color: 'var(--tv-muted)' }}><p>Ticket: <code>{result.ticket.public_id}</code></p><p>Status: {result.ticket.status}</p></div>}
+              {result.ticket && (
+                <div style={{ marginTop: '1rem', fontSize: '.875rem', color: 'var(--tv-muted)' }}>
+                  {result.attendee && (
+                    <p>
+                      Member: <strong>{result.attendee.display_name}</strong> (@{result.attendee.username})
+                    </p>
+                  )}
+                  <p>Ticket: <code>{result.ticket.public_id}</code></p>
+                  <p>Status: {result.ticket.status}</p>
+                  {result.attendance && (
+                    <p>Attendance recorded on member profile: <strong>{result.attendance.status.replaceAll('_', ' ')}</strong></p>
+                  )}
+                </div>
+              )}
             </div></div>
           )}
         </div>

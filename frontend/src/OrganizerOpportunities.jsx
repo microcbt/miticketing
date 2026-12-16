@@ -4,7 +4,7 @@ import { apiJson, ApiError } from './api';
 import { EmptyState } from './AppShell';
 
 const ACTIVITY_TYPES = ['volunteer_work', 'community_service', 'leadership', 'mentoring', 'fundraising', 'advocacy', 'other'];
-const DIMENSIONS = ['service', 'leadership', 'community', 'academic'];
+const DIMENSIONS = ['service', 'leadership', 'participation', 'contribution', 'execution'];
 
 const emptyForm = { title: '', description: '', activity_type: 'volunteer_work', dimension: 'service', starts_at: '', ends_at: '', location: '', capacity: '' };
 
@@ -13,6 +13,10 @@ export function OrganizerOpportunities({ token, communityId }) {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [showForm, setShowForm] = useState(false);
+  const [openOpportunityId, setOpenOpportunityId] = useState('');
+  const [registrations, setRegistrations] = useState([]);
+  const [regsLoading, setRegsLoading] = useState(false);
+  const [verifyingId, setVerifyingId] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -34,6 +38,44 @@ export function OrganizerOpportunities({ token, communityId }) {
 
   useEffect(() => { load(); }, [token]);
 
+  const loadRegistrations = async (oppId) => {
+    if (openOpportunityId === oppId) {
+      setOpenOpportunityId('');
+      setRegistrations([]);
+      return;
+    }
+    setOpenOpportunityId(oppId);
+    setRegsLoading(true);
+    setError('');
+    try {
+      setRegistrations(await apiJson(`activity-opportunities/${oppId}/registrations`, {}, token));
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Unable to load registrations.');
+      setRegistrations([]);
+    } finally {
+      setRegsLoading(false);
+    }
+  };
+
+  const verifyRegistration = async (oppId, regId, approve) => {
+    setVerifyingId(regId);
+    setError('');
+    setMessage('');
+    try {
+      await apiJson(
+        `activity-opportunities/${oppId}/registrations/${regId}/verify?approve=${approve ? 'true' : 'false'}`,
+        { method: 'POST', headers },
+        token
+      );
+      setMessage(approve ? 'Volunteer participation verified and added to contribution history.' : 'Registration rejected.');
+      setRegistrations(await apiJson(`activity-opportunities/${oppId}/registrations`, {}, token));
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Unable to verify registration.');
+    } finally {
+      setVerifyingId('');
+    }
+  };
+
   const create = async (e) => {
     e.preventDefault();
     setSaving(true); setError(''); setMessage('');
@@ -45,7 +87,9 @@ export function OrganizerOpportunities({ token, communityId }) {
           ...form,
           capacity: form.capacity ? Number(form.capacity) : null,
           starts_at: new Date(form.starts_at).toISOString(),
-          ends_at: new Date(form.ends_at).toISOString() }) }, token);
+          ends_at: new Date(form.ends_at).toISOString(),
+        }),
+      }, token);
       setMessage(`Opportunity "${item.title}" created.`);
       setForm(emptyForm);
       setShowForm(false);
@@ -71,7 +115,7 @@ export function OrganizerOpportunities({ token, communityId }) {
         <div className="page-header-text">
           <p className="eyebrow">Operations</p>
           <h1>Community opportunities</h1>
-          <p>Create and manage participation opportunities for your community.</p>
+          <p>Create, publish, and verify volunteer and participation opportunities for your community.</p>
         </div>
         <div className="page-header-actions">
           {!showForm && (
@@ -89,7 +133,7 @@ export function OrganizerOpportunities({ token, communityId }) {
           <form onSubmit={create}>
             <label>
               <span className="label-text">Title</span>
-              <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. Community Clean-up Day" />
+              <input required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. Workshop Volunteer Support" />
             </label>
             <label>
               <span className="label-text">Description</span>
@@ -122,7 +166,7 @@ export function OrganizerOpportunities({ token, communityId }) {
             <div className="form-row">
               <label>
                 <span className="label-text">Location (optional)</span>
-                <input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder="Address or online link" />
+                <input value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} placeholder="Venue, event name, or online link" />
               </label>
               <label>
                 <span className="label-text">Capacity (optional)</span>
@@ -163,10 +207,55 @@ export function OrganizerOpportunities({ token, communityId }) {
             </time>
             {item.location && <p style={{ fontSize: '.8rem', color: 'var(--tv-muted)', margin: 0 }}>📍 {item.location}</p>}
             {item.capacity && <p style={{ fontSize: '.8rem', color: 'var(--tv-muted)', margin: 0 }}>👥 {item.capacity} capacity</p>}
-            {item.status === 'draft' && (
-              <button className="accent sm" onClick={() => publish(item.id, item.title)} style={{ alignSelf: 'flex-start', marginTop: '.25rem' }}>
-                Publish
-              </button>
+            <div className="form-actions" style={{ marginTop: '.25rem' }}>
+              {item.status === 'draft' && (
+                <button className="accent sm" onClick={() => publish(item.id, item.title)}>
+                  Publish
+                </button>
+              )}
+              {item.status !== 'draft' && (
+                <button className="secondary sm" onClick={() => loadRegistrations(item.id)}>
+                  {openOpportunityId === item.id ? 'Hide registrations' : 'Registrations & verify'}
+                </button>
+              )}
+            </div>
+            {openOpportunityId === item.id && (
+              <div style={{ marginTop: '.5rem', paddingTop: '.5rem', borderTop: '1px solid var(--tv-border)' }}>
+                {regsLoading ? (
+                  <p className="text-muted text-sm" role="status">Loading registrations…</p>
+                ) : !registrations.length ? (
+                  <p className="text-muted text-sm" style={{ margin: 0 }}>No participant registrations yet.</p>
+                ) : (
+                  <div className="stack">
+                    {registrations.map(reg => (
+                      <div key={reg.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.85rem' }}>
+                        <div>
+                          <strong>{reg.display_name || reg.username || reg.participant_id.slice(0, 8)}</strong>
+                          <span className="text-muted" style={{ marginLeft: '.4rem' }}>({reg.status})</span>
+                        </div>
+                        {reg.status === 'completed' && (
+                          <div className="form-actions">
+                            <button
+                              className="accent sm"
+                              disabled={verifyingId === reg.id}
+                              onClick={() => verifyRegistration(item.id, reg.id, true)}
+                            >
+                              Verify
+                            </button>
+                            <button
+                              className="danger sm"
+                              disabled={verifyingId === reg.id}
+                              onClick={() => verifyRegistration(item.id, reg.id, false)}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </article>
         ))}

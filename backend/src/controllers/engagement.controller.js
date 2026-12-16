@@ -100,9 +100,10 @@ export async function listRecords(req, res) {
   }
 
   let sql = `
-    SELECT a.*, p.display_name
+    SELECT a.*, p.display_name, e.title AS event_title
     FROM activities a
     LEFT JOIN profiles p ON p.user_id = a.user_id
+    LEFT JOIN events e ON e.id = a.event_id
     WHERE a.community_id = ?
   `;
   const params = [communityId];
@@ -122,6 +123,9 @@ export async function listRecords(req, res) {
       description: item.description,
       occurred_at: toIsoUtc(item.occurred_at),
       type: item.activity_type,
+      dimension: item.dimension,
+      event_id: item.event_id ? String(item.event_id) : null,
+      event_title: item.event_title ?? null,
     }))
   );
 }

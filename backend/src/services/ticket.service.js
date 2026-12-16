@@ -881,10 +881,11 @@ export async function validateTicket(db, eventId, qrToken, staff) {
     };
   });
 
+  let finalAttendance = outcome.attendance || null;
   if (outcome.result === 'valid') {
     if (outcome.attendance && outcome.qrAdded) {
-      await calculateAttendanceConfidence(db, outcome.attendance);
-      await awardQualifiedAttendance(db, outcome.attendance);
+      finalAttendance = await calculateAttendanceConfidence(db, outcome.attendance);
+      await awardQualifiedAttendance(db, finalAttendance);
       await audit(db, {
         actorId: staff.id,
         communityId: event.community_id,
@@ -904,9 +905,32 @@ export async function validateTicket(db, eventId, qrToken, staff) {
     });
   }
 
+  let attendee = null;
+  if (outcome.ticket?.attendee_id) {
+    const attendeeProfile = await db.queryOne(
+      `SELECT username, display_name FROM profiles WHERE user_id = ?`,
+      [outcome.ticket.attendee_id]
+    );
+    if (attendeeProfile) {
+      attendee = {
+        id: String(outcome.ticket.attendee_id),
+        username: attendeeProfile.username,
+        display_name: attendeeProfile.display_name,
+      };
+    }
+  }
+
   return {
     result: outcome.result,
     ticket: outcome.ticket ? mapTicketRow(outcome.ticket) : null,
+    attendee,
+    attendance: finalAttendance
+      ? {
+          id: String(finalAttendance.id),
+          status: finalAttendance.status,
+          checked_in_at: toIsoUtc(finalAttendance.checked_in_at),
+        }
+      : null,
   };
 }
 

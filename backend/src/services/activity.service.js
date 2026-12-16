@@ -4,6 +4,7 @@ import { parseUtcDate, toIsoUtc } from '../utils/datetime.js';
 import { HttpError } from '../utils/http.js';
 import { audit } from './audit.service.js';
 import { awardPoints } from './impact.service.js';
+import { applicableRule } from './pointPolicy.service.js';
 import { evaluateRecognition } from './recognition.service.js';
 
 export function serializeActivity(row) {
@@ -99,16 +100,26 @@ export async function verifyActivityInTx(conn, activityId, verifier, approve) {
   );
 
   if (approve) {
-    const sourceType = `${activity.dimension}_activity`;
-    await awardPoints(conn, {
-      userId: activity.user_id,
-      communityId: activity.community_id,
-      sourceType,
-      sourceId: activity.id,
-      idempotencyKey: `activity:${activity.id}:verified`,
-      reason: `Verified activity: ${activity.activity_type}`,
-      eventId: activity.event_id,
-    });
+    let sourceType = `${activity.dimension}_activity`;
+    let rule = await applicableRule(conn, activity.community_id, sourceType);
+    if (!rule && activity.dimension === 'service') {
+      const volunteerRule = await applicableRule(conn, activity.community_id, 'volunteer_activity');
+      if (volunteerRule) {
+        sourceType = 'volunteer_activity';
+        rule = volunteerRule;
+      }
+    }
+    if (rule) {
+      await awardPoints(conn, {
+        userId: activity.user_id,
+        communityId: activity.community_id,
+        sourceType,
+        sourceId: activity.id,
+        idempotencyKey: `activity:${activity.id}:verified`,
+        reason: `Verified activity: ${activity.activity_type}`,
+        eventId: activity.event_id,
+      });
+    }
     await evaluateRecognition(conn, activity.user_id, activity.community_id);
   }
 

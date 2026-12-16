@@ -176,10 +176,21 @@ export function Docs() {
         <Section id="overview" title="Overview">
           <p>
             MiTicketing (Micro Impacts Ticketing, short name MIT) is a multi-tenant
-            platform for event management and ticket booking. Organisers publish
-            events, configure ticket tiers, sell and manage bookings, verify
-            admission at the door, and recognise attendance and community
-            contribution in one place.
+            platform for event management, structured participant registration, and
+            verified community participation. Organisers publish events, configure
+            free or paid ticket tiers, validate QR codes at the venue, record
+            verified attendance on each participant&apos;s member profile, and recognise
+            ongoing community contributions in one place.
+          </p>
+          <p>
+            Ticketing therefore does more than facilitate event entry: it provides a
+            structured way to register participants and capture verified event
+            participation. For example, when someone registers for a free community
+            workshop, MiTicketing issues a QR ticket, validates that QR code at the
+            venue, records their attendance, and associates that participation with
+            their member profile. When they subsequently complete an assignment,
+            attend additional training, and volunteer at another event, those
+            verified activities build their cumulative contribution history.
           </p>
           <p>
             Community organisers and event hosts usually juggle event discovery,
@@ -194,7 +205,7 @@ export function Docs() {
             <li>Reserve tickets safely with database row locking, and give attendees a searchable booking history.</li>
             <li>Give organisers a public profile and a booking console with live revenue and attendance summaries.</li>
             <li>Protect every surface with role-based access control, tenant isolation and audit records.</li>
-            <li>Turn attendance, tasks and volunteering into verified contributions, Impact Points, badges and leaderboards.</li>
+            <li>Associate verified workshop and training attendance, completed assignments, and event volunteering with each member profile&apos;s contribution history, Impact Points, badges and leaderboards.</li>
           </ul>
         </Section>
 
