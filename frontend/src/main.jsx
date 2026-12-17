@@ -357,7 +357,11 @@ function perOrderCeiling(type) {
 }
 
 function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
+  const nowMs = Date.now();
   const soldOut = type.availability <= 0;
+  const salesEnded = Boolean(type.sales_end) && new Date(type.sales_end).getTime() < nowMs;
+  const salesNotStarted = !salesEnded && Boolean(type.sales_start) && new Date(type.sales_start).getTime() > nowMs;
+  const unavailable = soldOut || salesEnded || salesNotStarted;
   const ceiling = perOrderCeiling(type);
   const [quantity, setQuantity] = useState(1);
   const [problem, setProblem] = useState('');
@@ -367,6 +371,8 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
   const chosen = Math.min(quantity, ceiling);
 
   const submit = () => {
+    if (salesEnded) { setProblem('Ticket sales have ended for this ticket type.'); return; }
+    if (salesNotStarted) { setProblem('Ticket sales have not started yet for this ticket type.'); return; }
     if (!Number.isInteger(chosen) || chosen < 1) { setProblem('Choose at least one ticket.'); return; }
     if (chosen > type.availability) { setProblem(`Only ${type.availability} left for this ticket type.`); return; }
     if (chosen > ceiling) { setProblem(`This ticket type allows at most ${ceiling} per order.`); return; }
@@ -375,6 +381,14 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
   };
 
   const total = Number(type.price) * chosen;
+  const statusChipClass = soldOut || salesEnded ? 'chip-red' : salesNotStarted ? 'chip-yellow' : 'chip-green';
+  const statusChipLabel = soldOut
+    ? 'Sold out'
+    : salesEnded
+      ? 'Sales ended'
+      : salesNotStarted
+        ? 'Not on sale yet'
+        : `${type.availability} available`;
 
   return (
     <div style={{ padding: '1rem', border: '1.5px solid var(--tv-border)', borderRadius: 'var(--tv-radius-md)' }}>
@@ -386,10 +400,10 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
       </div>
       {type.description && <p style={{ fontSize: '.85rem', color: 'var(--tv-muted)', margin: '0 0 .75rem' }}>{type.description}</p>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap' }}>
-        <span className={`chip ${soldOut ? 'chip-red' : 'chip-green'}`}>
-          {soldOut ? 'Sold out' : `${type.availability} available`}
+        <span className={`chip ${statusChipClass}`}>
+          {statusChipLabel}
         </span>
-        {!soldOut && (
+        {!unavailable && (
           <label className="quantity-field">
             <span className="label-text">Quantity</span>
             <input
@@ -407,11 +421,20 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
       <p className="text-sm text-muted" style={{ margin: '.5rem 0 0' }}>
         {soldOut
           ? 'This ticket type has no tickets left.'
-          : isFreeType(type)
-            ? 'Free tickets are one per order, so the quantity is fixed at 1.'
-            : `Maximum ${ceiling} per order${ceiling < (type.max_per_order ?? 1) ? ' (limited by what is left)' : ''}.`}
+          : salesEnded
+            ? `Ticket sales for this tier ended on ${new Date(type.sales_end).toLocaleString()}.`
+            : salesNotStarted
+              ? `Ticket sales open on ${new Date(type.sales_start).toLocaleString()}.`
+              : isFreeType(type)
+                ? 'Free tickets are one per order, so the quantity is fixed at 1.'
+                : `Maximum ${ceiling} per order${ceiling < (type.max_per_order ?? 1) ? ' (limited by what is left)' : ''}.`}
       </p>
-      {!soldOut && Number(type.price) > 0 && chosen > 1 && (
+      {!unavailable && type.sales_end && (
+        <p className="text-xs text-muted" style={{ margin: '.25rem 0 0' }}>
+          Sales close {new Date(type.sales_end).toLocaleString()}
+        </p>
+      )}
+      {!unavailable && Number(type.price) > 0 && chosen > 1 && (
         <p className="text-sm" style={{ margin: '.25rem 0 0' }}>Total: {type.currency} {total.toLocaleString()}</p>
       )}
       {problem && <p role="alert" className="error" style={{ margin: '.5rem 0 0' }}>{problem}</p>}
@@ -439,10 +462,20 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
       <div className="form-actions" style={{ marginTop: '.75rem' }}>
         <button
           className="accent sm"
-          disabled={soldOut || disabled || busy}
+          disabled={unavailable || disabled || busy}
           onClick={submit}
         >
-          {busy ? 'Starting checkout…' : soldOut ? 'Sold out' : Number(type.price) === 0 ? 'Get ticket' : 'Buy tickets'}
+          {busy
+            ? 'Starting checkout…'
+            : soldOut
+              ? 'Sold out'
+              : salesEnded
+                ? 'Sales ended'
+                : salesNotStarted
+                  ? 'Not on sale yet'
+                  : Number(type.price) === 0
+                    ? 'Get ticket'
+                    : 'Buy tickets'}
         </button>
       </div>
     </div>

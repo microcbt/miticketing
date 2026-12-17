@@ -15,6 +15,57 @@ import { EventStaffEditor } from './EventStaffEditor';
 
 function localInput(value) { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
 
+function ticketSalesStatus(type, nowMs = Date.now()) {
+  const startMs = type.sales_start ? new Date(type.sales_start).getTime() : null;
+  const endMs = type.sales_end ? new Date(type.sales_end).getTime() : null;
+  if (endMs !== null && !Number.isNaN(endMs) && endMs < nowMs) {
+    return {
+      state: 'ended',
+      label: 'Sales ended',
+      chip: 'chip-red',
+      detail: `Sales ended ${new Date(endMs).toLocaleString()}`,
+    };
+  }
+  if (startMs !== null && !Number.isNaN(startMs) && startMs > nowMs) {
+    return {
+      state: 'scheduled',
+      label: 'Sales scheduled',
+      chip: 'chip-yellow',
+      detail: `Opens ${new Date(startMs).toLocaleString()}`,
+    };
+  }
+  if (endMs !== null && !Number.isNaN(endMs)) {
+    return {
+      state: 'open_until',
+      label: `Closes ${new Date(endMs).toLocaleDateString()}`,
+      chip: 'chip-green',
+      detail: `Open until ${new Date(endMs).toLocaleString()}`,
+    };
+  }
+  return {
+    state: 'open',
+    label: 'Sales open',
+    chip: 'chip-green',
+    detail: 'Open without a closing cutoff',
+  };
+}
+
+function defaultExtendedCloseInput(type, event) {
+  const nowMs = Date.now();
+  const isFree = Number(type.price) === 0;
+  const startFloor = Math.max(
+    nowMs,
+    type.sales_start ? new Date(type.sales_start).getTime() : 0,
+    type.sales_end ? new Date(type.sales_end).getTime() : 0
+  );
+  const eventStartsMs = event?.starts_at ? new Date(event.starts_at).getTime() : 0;
+  const eventEndsMs = event?.ends_at ? new Date(event.ends_at).getTime() : 0;
+  if (isFree && eventEndsMs > nowMs) return localInput(eventEndsMs);
+  if (eventStartsMs > startFloor) return localInput(eventStartsMs);
+  if (eventEndsMs > startFloor) return localInput(eventEndsMs);
+  return localInput(startFloor + 7 * 24 * 60 * 60 * 1000);
+}
+
 const emptyForm = {
   title: '',
   description: '',
@@ -80,7 +131,7 @@ function ticketTypePayload(form, locked = false) {
  * snapshotted on the order, so once tickets are issued those two fields stop being maintainable
  * and a new price belongs on a new ticket type.
  */
-function TicketTypeFields({ form, setForm, lockPrice = false }) {
+function TicketTypeFields({ form, setForm, lockPrice = false, event = null }) {
   const free = isFreePrice(form.price);
   return (
     <>
@@ -129,9 +180,38 @@ function TicketTypeFields({ form, setForm, lockPrice = false }) {
         </label>
         <label>
           <span className="label-text">Sales close (optional)</span>
-          <input type="datetime-local" value={form.sales_end} onChange={e => setForm({ ...form, sales_end: e.target.value })} />
+          <input
+            type="datetime-local"
+            max={free && event?.ends_at ? localInput(event.ends_at) : undefined}
+            value={form.sales_end}
+            onChange={e => setForm({ ...form, sales_end: e.target.value })}
+          />
         </label>
       </div>
+      {free && (
+        <p className="text-sm text-muted" style={{ margin: 0 }}>
+          Free tickets automatically close when the event ends unless an earlier close time is set.
+        </p>
+      )}
+      {event && (
+        <div className="form-actions" style={{ gap: '.4rem', flexWrap: 'wrap' }}>
+          {event.starts_at && (
+            <button type="button" className="secondary sm" onClick={() => setForm({ ...form, sales_end: localInput(event.starts_at) })}>
+              Close when event starts
+            </button>
+          )}
+          {event.ends_at && (
+            <button type="button" className="secondary sm" onClick={() => setForm({ ...form, sales_end: localInput(event.ends_at) })}>
+              Close when event ends
+            </button>
+          )}
+          {!free && form.sales_end && (
+            <button type="button" className="secondary sm" onClick={() => setForm({ ...form, sales_end: '' })}>
+              Remove close cutoff
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -153,6 +233,8 @@ export function OrganizerEvents({ token, communityId }) {
   const [savingTicket, setSavingTicket] = useState(false);
   const [editingType, setEditingType] = useState(null);
   const [typeForm, setTypeForm] = useState(emptyTicketForm);
+  const [extendingType, setExtendingType] = useState(null);
+  const [extendSalesEnd, setExtendSalesEnd] = useState('');
   const [configEvent, setConfigEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -297,6 +379,7 @@ export function OrganizerEvents({ token, communityId }) {
   };
 
   const beginTypeEdit = (type) => {
+    setExtendingType(null);
     setEditingType(type);
     setShowTicketForm(false);
     setError('');
@@ -311,6 +394,59 @@ export function OrganizerEvents({ token, communityId }) {
       visibility: type.visibility,
       sales_start: type.sales_start ? localInput(type.sales_start) : '',
       sales_end: type.sales_end ? localInput(type.sales_end) : '' });
+  };
+
+  const beginExtendSales = (type, event) => {
+    setEditingType(null);
+    setShowTicketForm(false);
+    setError('');
+    setExtendingType(type);
+    setExtendSalesEnd(defaultExtendedCloseInput(type, event));
+  };
+
+  const saveExtendedSales = async (e, overrideNull = false) => {
+    if (e) e.preventDefault();
+    if (!configEvent || !extendingType) return;
+    const isFreeTier = Number(extendingType.price) === 0;
+    const rawValue = overrideNull ? '' : extendSalesEnd;
+    let nextSalesEnd = null;
+    if (rawValue) {
+      const parsed = new Date(rawValue);
+      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+        setError('Choose a future date and time to reopen or extend ticket sales.');
+        return;
+      }
+      if (extendingType.sales_start && parsed <= new Date(extendingType.sales_start)) {
+        setError('Extended sales close time must be after the sales open time.');
+        return;
+      }
+      if (isFreeTier && configEvent.ends_at && parsed > new Date(configEvent.ends_at)) {
+        setError('Free tickets end when the event ends. Extend the event end date first if needed.');
+        return;
+      }
+      nextSalesEnd = parsed.toISOString();
+    }
+    setSavingTicket(true);
+    setError('');
+    setMessage('');
+    try {
+      const updated = await apiJson(`events/${configEvent.id}/ticket-types/${extendingType.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sales_end: nextSalesEnd }),
+      }, liveToken());
+      setMessage(
+        updated?.sales_end
+          ? `Sales extended for "${extendingType.name}" until ${new Date(updated.sales_end).toLocaleString()}.`
+          : `Sales closing cutoff removed for "${extendingType.name}". Tickets are now open for sale.`
+      );
+      setExtendingType(null);
+      await loadTypes(configEvent);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Unable to extend ticket sales');
+    } finally {
+      setSavingTicket(false);
+    }
   };
 
   /** Forward-looking maintenance. Issued tickets, orders and attendance are never rewritten. */
@@ -567,7 +703,7 @@ setFormSeed({
                   </div>
                   {showTicketForm && (
                     <form onSubmit={createTicketType} style={{ background: 'var(--tv-surface-sunken)', padding: '1rem', borderRadius: 'var(--tv-radius-md)', marginBottom: '1rem', display: 'grid', gap: '.75rem' }}>
-                      <TicketTypeFields form={ticketForm} setForm={setTicketForm} />
+                      <TicketTypeFields form={ticketForm} setForm={setTicketForm} event={event} />
                       <div className="form-actions">
                         <button type="submit" className="accent sm" disabled={savingTicket}>{savingTicket ? 'Saving…' : 'Create ticket type'}</button>
                       </div>
@@ -577,15 +713,29 @@ setFormSeed({
                     <p className="empty">No ticket types configured for this event.</p>
                   ) : (
                     <div className="stack">
-                      {types.map(type => (
+                      {types.map(type => {
+                        const salesStatus = ticketSalesStatus(type);
+                        const baseExtendMs = Math.max(
+                          Date.now(),
+                          type.sales_start ? new Date(type.sales_start).getTime() : 0,
+                          type.sales_end ? new Date(type.sales_end).getTime() : 0
+                        );
+                        return (
                         <div key={type.id}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '.65rem .85rem', background: 'var(--tv-surface-sunken)', borderRadius: 'var(--tv-radius-md)', fontSize: '.875rem', gap: '.5rem', flexWrap: 'wrap' }}>
                             <strong>{type.name}</strong>
                             <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                               <span>{Number(type.price) === 0 ? 'Free' : `${type.currency} ${Number(type.price).toLocaleString()}`}</span>
                               <span className={`chip ${type.availability > 0 ? 'chip-green' : 'chip-red'}`}>{type.availability} left</span>
+                              <span className={`chip ${salesStatus.chip}`} title={salesStatus.detail}>{salesStatus.label}</span>
                               <span className="chip chip-default">{type.visibility}</span>
                               <span className="chip chip-default" title="Maximum tickets one buyer may take in a single order">Max {type.max_per_order}/order</span>
+                              <button
+                                className={salesStatus.state === 'ended' ? 'accent sm' : 'secondary sm'}
+                                onClick={() => extendingType?.id === type.id ? setExtendingType(null) : beginExtendSales(type, event)}
+                              >
+                                {extendingType?.id === type.id ? 'Close extend' : 'Extend sales'}
+                              </button>
                               <button className="secondary sm" onClick={() => editingType?.id === type.id ? setEditingType(null) : beginTypeEdit(type)}>
                                 {editingType?.id === type.id ? 'Close' : 'Edit'}
                               </button>
@@ -594,9 +744,70 @@ setFormSeed({
                               </button>
                             </div>
                           </div>
+                          {extendingType?.id === type.id && (() => {
+                            const isFreeTier = Number(type.price) === 0;
+                            const eventEndsMs = event.ends_at ? new Date(event.ends_at).getTime() : 0;
+                            const clampForTier = (targetMs) =>
+                              isFreeTier && eventEndsMs > 0 ? Math.min(targetMs, eventEndsMs) : targetMs;
+                            return (
+                            <form onSubmit={saveExtendedSales} data-extend-sales-editor style={{ background: 'var(--tv-surface-sunken)', padding: '1rem', borderRadius: 'var(--tv-radius-md)', marginTop: '.5rem', display: 'grid', gap: '.75rem' }}>
+                              <p className="text-sm text-muted" style={{ margin: 0 }}>
+                                {isFreeTier
+                                  ? `Free tickets automatically end when the event ends (${new Date(event.ends_at).toLocaleString()}). You can close earlier or extend up to the event end time.`
+                                  : type.sales_end
+                                    ? `Current sales close: ${new Date(type.sales_end).toLocaleString()}. Pick a new closing date/time or remove the cutoff to reopen and extend sales.`
+                                    : 'No closing cutoff is currently set. Set a closing date/time below if you want sales to close automatically.'}
+                              </p>
+                              <label>
+                                <span className="label-text">Extend sales until</span>
+                                <input
+                                  type="datetime-local"
+                                  max={isFreeTier && event.ends_at ? localInput(event.ends_at) : undefined}
+                                  value={extendSalesEnd}
+                                  onChange={e => setExtendSalesEnd(e.target.value)}
+                                />
+                              </label>
+                              <div className="form-actions" style={{ gap: '.4rem', flexWrap: 'wrap' }}>
+                                {(!isFreeTier || baseExtendMs + 24 * 60 * 60 * 1000 <= eventEndsMs) && (
+                                  <button type="button" className="secondary sm" onClick={() => setExtendSalesEnd(localInput(clampForTier(baseExtendMs + 24 * 60 * 60 * 1000)))}>
+                                    +24 hours
+                                  </button>
+                                )}
+                                {(!isFreeTier || baseExtendMs + 7 * 24 * 60 * 60 * 1000 <= eventEndsMs) && (
+                                  <button type="button" className="secondary sm" onClick={() => setExtendSalesEnd(localInput(clampForTier(baseExtendMs + 7 * 24 * 60 * 60 * 1000)))}>
+                                    +7 days
+                                  </button>
+                                )}
+                                {event.starts_at && new Date(event.starts_at).getTime() > Date.now() && (
+                                  <button type="button" className="secondary sm" onClick={() => setExtendSalesEnd(localInput(event.starts_at))}>
+                                    Until event starts
+                                  </button>
+                                )}
+                                {event.ends_at && new Date(event.ends_at).getTime() > Date.now() && (
+                                  <button type="button" className="secondary sm" onClick={() => setExtendSalesEnd(localInput(event.ends_at))}>
+                                    Until event ends
+                                  </button>
+                                )}
+                              </div>
+                              <div className="form-actions" style={{ gap: '.5rem', flexWrap: 'wrap' }}>
+                                <button type="submit" className="accent sm" disabled={savingTicket}>
+                                  {savingTicket ? 'Saving…' : 'Save extended date'}
+                                </button>
+                                {!isFreeTier && type.sales_end && (
+                                  <button type="button" className="secondary sm" disabled={savingTicket} onClick={() => void saveExtendedSales(null, true)}>
+                                    Keep open (no cutoff)
+                                  </button>
+                                )}
+                                <button type="button" className="secondary sm" disabled={savingTicket} onClick={() => setExtendingType(null)}>
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                            );
+                          })()}
                           {editingType?.id === type.id && (
                             <form onSubmit={updateTicketType} data-ticket-type-editor style={{ background: 'var(--tv-surface-sunken)', padding: '1rem', borderRadius: 'var(--tv-radius-md)', marginTop: '.5rem', display: 'grid', gap: '.75rem' }}>
-                              <TicketTypeFields form={typeForm} setForm={setTypeForm} lockPrice={Boolean(type.sold)} />
+                              <TicketTypeFields form={typeForm} setForm={setTypeForm} lockPrice={Boolean(type.sold)} event={event} />
                               <p className="text-sm text-muted">Changing this affects future sales only. Tickets already issued keep the terms they were sold on.</p>
                               <div className="form-actions">
                                 <button type="submit" className="accent sm" disabled={savingTicket}>{savingTicket ? 'Saving…' : 'Save ticket type'}</button>
@@ -605,7 +816,8 @@ setFormSeed({
                             </form>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

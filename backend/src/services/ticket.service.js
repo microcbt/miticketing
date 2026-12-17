@@ -42,8 +42,27 @@ export function perOrderCeiling(price, maxPerOrder) {
   return toMinorUnits(price) === 0n ? FREE_TICKET_MAX_PER_ORDER : Number(maxPerOrder);
 }
 
-export function mapTicketTypeRow(row) {
+export function resolveEffectiveSalesEnd(price, salesEnd, eventEndsAt = null) {
+  const explicitEnd = salesEnd ? parseUtcDate(salesEnd) : null;
+  const eventEnd = eventEndsAt ? parseUtcDate(eventEndsAt) : null;
+  const isFree = toMinorUnits(price) === 0n;
+  if (!isFree) {
+    return explicitEnd;
+  }
+  if (!explicitEnd) {
+    return eventEnd;
+  }
+  if (eventEnd && explicitEnd > eventEnd) {
+    return eventEnd;
+  }
+  return explicitEnd;
+}
+
+export function mapTicketTypeRow(row, event = null) {
   if (!row) return null;
+  const effectiveSalesEnd = event
+    ? resolveEffectiveSalesEnd(row.price, row.sales_end, event.ends_at)
+    : row.sales_end;
   return {
     id: String(row.id),
     event_id: String(row.event_id),
@@ -53,7 +72,7 @@ export function mapTicketTypeRow(row) {
     currency: row.currency,
     quantity: Number(row.quantity),
     sales_start: toIsoUtc(row.sales_start),
-    sales_end: toIsoUtc(row.sales_end),
+    sales_end: toIsoUtc(effectiveSalesEnd),
     visibility: row.visibility,
     max_per_user: Number(row.max_per_user),
     max_per_order: Number(row.max_per_order),
@@ -312,7 +331,7 @@ export async function listEventTicketTypes(db, eventId, user = null) {
     const heldCount = Number(heldRow?.cnt || 0);
 
     results.push({
-      ...mapTicketTypeRow(item),
+      ...mapTicketTypeRow(item, event),
       sold,
       availability: Math.max(0, Number(item.quantity) - heldCount),
       pending_reservation: reservations.get(item.id) || null,
@@ -322,18 +341,28 @@ export async function listEventTicketTypes(db, eventId, user = null) {
 }
 
 export async function createTicketType(db, eventId, payload, user) {
-  await manageEvent(db, eventId, user);
+  const event = await manageEvent(db, eventId, user);
+  const priceStr = formatDecimal(payload.price, 2);
+  const isFree = toMinorUnits(priceStr) === 0n;
+  if (
+    isFree &&
+    payload.sales_end &&
+    event.ends_at &&
+    parseUtcDate(payload.sales_end) > parseUtcDate(event.ends_at)
+  ) {
+    throw new HttpError(422, 'Free ticket sales cannot extend past the event end time');
+  }
+  const effectiveEnd = resolveEffectiveSalesEnd(priceStr, payload.sales_end, event.ends_at);
   if (
     payload.sales_start &&
-    payload.sales_end &&
-    parseUtcDate(payload.sales_end) <= parseUtcDate(payload.sales_start)
+    effectiveEnd &&
+    effectiveEnd <= parseUtcDate(payload.sales_start)
   ) {
     throw new HttpError(422, 'sales_end must be after sales_start');
   }
 
   const id = crypto.randomUUID();
   const now = new Date();
-  const priceStr = formatDecimal(payload.price, 2);
   const maxPerOrder = perOrderCeiling(priceStr, payload.max_per_order ?? 4);
 
   await db.execute(
@@ -360,7 +389,7 @@ export async function createTicketType(db, eventId, payload, user) {
   );
 
   const created = await db.queryOne(`SELECT * FROM ticket_types WHERE id = ?`, [id]);
-  return mapTicketTypeRow(created);
+  return mapTicketTypeRow(created, event);
 }
 
 const EDITABLE_TICKET_TYPE_FIELDS = [
@@ -395,7 +424,7 @@ export async function updateTicketType(db, eventId, ticketTypeId, payload, user)
       }
     }
     if (Object.keys(changes).length === 0) {
-      return mapTicketTypeRow(ticketType);
+      return mapTicketTypeRow(ticketType, event);
     }
 
     const effectivePrice = changes.price !== undefined ? changes.price : ticketType.price;
@@ -430,10 +459,20 @@ export async function updateTicketType(db, eventId, ticketTypeId, payload, user)
     const mergedStart =
       'sales_start' in changes ? changes.sales_start : ticketType.sales_start;
     const mergedEnd = 'sales_end' in changes ? changes.sales_end : ticketType.sales_end;
+    const isFree = toMinorUnits(effectivePrice) === 0n;
+    if (
+      isFree &&
+      mergedEnd &&
+      event.ends_at &&
+      parseUtcDate(mergedEnd) > parseUtcDate(event.ends_at)
+    ) {
+      throw new HttpError(422, 'Free ticket sales cannot extend past the event end time');
+    }
+    const effectiveEnd = resolveEffectiveSalesEnd(effectivePrice, mergedEnd, event.ends_at);
     if (
       mergedStart &&
-      mergedEnd &&
-      parseUtcDate(mergedEnd) <= parseUtcDate(mergedStart)
+      effectiveEnd &&
+      effectiveEnd <= parseUtcDate(mergedStart)
     ) {
       throw new HttpError(422, 'sales_end must be after sales_start');
     }
@@ -469,7 +508,7 @@ export async function updateTicketType(db, eventId, ticketTypeId, payload, user)
     });
 
     const updated = await conn.queryOne(`SELECT * FROM ticket_types WHERE id = ?`, [ticketType.id]);
-    return mapTicketTypeRow(updated);
+    return mapTicketTypeRow(updated, event);
   });
 }
 
@@ -587,7 +626,12 @@ export async function createOrder(db, eventId, payload, user) {
       if (ticketType.sales_start && parseUtcDate(ticketType.sales_start) > now) {
         throw new HttpError(409, 'Ticket sales have not started');
       }
-      if (ticketType.sales_end && parseUtcDate(ticketType.sales_end) < now) {
+      const effectiveSalesEnd = resolveEffectiveSalesEnd(
+        ticketType.price,
+        ticketType.sales_end,
+        event.ends_at
+      );
+      if (effectiveSalesEnd && effectiveSalesEnd < now) {
         throw new HttpError(409, 'Ticket sales have ended');
       }
 

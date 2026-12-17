@@ -45,4 +45,24 @@ test('organizer can open attendance configuration for an owned event', async ({ 
   await expect(page.getByRole('heading', { name: 'Attendance configuration' })).toBeVisible();
   await page.getByRole('button', { name: 'Save attendance settings' }).click();
   await expect(page.getByText('Attendance configuration saved.')).toBeVisible();
+
+  // Organiser can create a ticket type whose sales closed in the past and extend sales
+  await page.getByRole('button', { name: '+ Add ticket type' }).click();
+  const createTicketForm = page.locator('form').filter({ hasText: 'Create ticket type' });
+  await createTicketForm.getByLabel('Name').fill('VIP Closed Tier');
+  await createTicketForm.getByLabel('Price (0 = Free)').fill('5000');
+  await createTicketForm.getByLabel('Sales open (optional)').fill('2025-01-01T08:00');
+  await createTicketForm.getByLabel('Sales close (optional)').fill('2025-01-02T22:00');
+  await createTicketForm.getByRole('button', { name: 'Create ticket type' }).click();
+  await expect(page.getByText('Ticket type created.')).toBeVisible();
+
+  const vipRow = page.locator('strong', { hasText: 'VIP Closed Tier' }).locator('..');
+  await expect(vipRow.getByText('Sales ended')).toBeVisible();
+  await vipRow.getByRole('button', { name: 'Extend sales' }).click();
+
+  const extendForm = page.locator('[data-extend-sales-editor]');
+  await extendForm.getByRole('button', { name: '+7 days' }).click();
+  await extendForm.getByRole('button', { name: 'Save extended date' }).click();
+  await expect(page.getByText(/Sales extended for "VIP Closed Tier"/)).toBeVisible();
+  await expect(vipRow.getByText('Sales ended')).not.toBeVisible();
 });

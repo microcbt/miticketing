@@ -586,4 +586,184 @@ describe('M2c Ticketing, Transfers, Entitlements & Ticket Type Delete', () => {
     assert.equal(validQrJson.result, 'valid');
     assert.equal(validQrJson.ticket.status, 'used');
   });
+
+  it('allows extending or removing sales_end on a ticket type with prior sales after sales_end expires', async () => {
+    const now = new Date();
+    const createRes = await fetch(`${baseUrl}/api/v1/events/${fix.eventId}/ticket-types`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.organizer.token}`,
+      },
+      body: JSON.stringify({
+        name: 'Extendable VIP',
+        price: 5000,
+        currency: 'NGN',
+        quantity: 50,
+        max_per_user: 2,
+        max_per_order: 2,
+        sales_start: addHours(now, -24).toISOString(),
+        sales_end: addHours(now, 2).toISOString(),
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const vipType = await createRes.json();
+
+    // Buyer1 reserves 1 ticket while sales are open (so sold/held > 0)
+    const firstOrderRes = await fetch(`${baseUrl}/api/v1/events/${fix.eventId}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.buyer1.token}`,
+      },
+      body: JSON.stringify({
+        ticket_type_id: vipType.id,
+        quantity: 1,
+        idempotency_key: `vip-open-${crypto.randomUUID()}`,
+      }),
+    });
+    assert.equal(firstOrderRes.status, 201);
+
+    // Simulate sales_end having expired in the past
+    const expiredEnd = addHours(now, -2).toISOString();
+    const closeRes = await fetch(
+      `${baseUrl}/api/v1/events/${fix.eventId}/ticket-types/${vipType.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${fix.organizer.token}`,
+        },
+        body: JSON.stringify({ sales_end: expiredEnd }),
+      }
+    );
+    assert.equal(closeRes.status, 200);
+
+    // Buyer2 cannot buy while sales_end is in the past -> 409 'Ticket sales have ended'
+    const blockedRes = await fetch(`${baseUrl}/api/v1/events/${fix.eventId}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.buyer2.token}`,
+      },
+      body: JSON.stringify({
+        ticket_type_id: vipType.id,
+        quantity: 1,
+        idempotency_key: `vip-blocked-${crypto.randomUUID()}`,
+      }),
+    });
+    assert.equal(blockedRes.status, 409);
+    assert.equal((await blockedRes.json()).detail, 'Ticket sales have ended');
+
+    // Organiser extends sales_end by +7 days despite existing issued ticket -> 200
+    const extendedEnd = addDays(now, 7).toISOString();
+    const extendRes = await fetch(
+      `${baseUrl}/api/v1/events/${fix.eventId}/ticket-types/${vipType.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${fix.organizer.token}`,
+        },
+        body: JSON.stringify({ sales_end: extendedEnd }),
+      }
+    );
+    assert.equal(extendRes.status, 200);
+    const extendedType = await extendRes.json();
+    assert.equal(extendedType.sales_end, extendedEnd);
+
+    // Buyer2 can now reserve a ticket immediately -> 201
+    const reopenedRes = await fetch(`${baseUrl}/api/v1/events/${fix.eventId}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.buyer2.token}`,
+      },
+      body: JSON.stringify({
+        ticket_type_id: vipType.id,
+        quantity: 1,
+        idempotency_key: `vip-reopened-${crypto.randomUUID()}`,
+      }),
+    });
+    assert.equal(reopenedRes.status, 201);
+
+    // Free ticket without explicit sales_end resolves sales_end to event.ends_at,
+    // rejects sales_end beyond event.ends_at (422), and ends when event.ends_at passes (409)
+    const freeAutoRes = await fetch(`${baseUrl}/api/v1/events/${fix.eventId}/ticket-types`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.organizer.token}`,
+      },
+      body: JSON.stringify({
+        name: 'Auto-End Free Pass',
+        price: 0,
+        currency: 'NGN',
+        quantity: 20,
+      }),
+    });
+    assert.equal(freeAutoRes.status, 201);
+    const freeAuto = await freeAutoRes.json();
+    const evRow = await db.queryOne(`SELECT ends_at FROM events WHERE id = ?`, [fix.eventId]);
+    assert.equal(freeAuto.sales_end, new Date(evRow.ends_at).toISOString());
+
+    // Setting free ticket sales_end past event.ends_at is rejected (422)
+    const pastEventEndRes = await fetch(
+      `${baseUrl}/api/v1/events/${fix.eventId}/ticket-types/${freeAuto.id}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${fix.organizer.token}`,
+        },
+        body: JSON.stringify({ sales_end: addDays(new Date(evRow.ends_at), 3).toISOString() }),
+      }
+    );
+    assert.equal(pastEventEndRes.status, 422);
+
+    // Once the event has ended, free ticket claiming is blocked with 409 'Ticket sales have ended'
+    const endedEventId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO events
+         (id, community_id, organizer_id, title, slug, description, category, tags,
+          starts_at, ends_at, timezone, location_type, status, published_at,
+          required_verification_methods, peer_eligibility_statuses, is_suspended, created_at, updated_at)
+       VALUES (?, ?, ?, 'Ended Event', ?, 'Already finished', 'tech', '[]',
+               ?, ?, 'Africa/Lagos', 'online', 'published', ?,
+               '["qr"]', '[]', 0, ?, ?)`,
+      [
+        endedEventId,
+        fix.commId,
+        fix.organizer.userId,
+        `ended-${crypto.randomUUID().slice(0, 6)}`,
+        addHours(now, -5),
+        addHours(now, -1),
+        addHours(now, -6),
+        now,
+        now,
+      ]
+    );
+    const endedFreeId = crypto.randomUUID();
+    await db.execute(
+      `INSERT INTO ticket_types
+         (id, event_id, name, price, currency, quantity, sales_start, sales_end,
+          visibility, max_per_user, max_per_order, created_at, updated_at)
+       VALUES (?, ?, 'Ended Free Tier', '0.00', 'NGN', 50, NULL, NULL, 'public', 1, 1, ?, ?)`,
+      [endedFreeId, endedEventId, now, now]
+    );
+    const claimAfterEndRes = await fetch(`${baseUrl}/api/v1/events/${endedEventId}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${fix.buyer1.token}`,
+      },
+      body: JSON.stringify({
+        ticket_type_id: endedFreeId,
+        quantity: 1,
+        idempotency_key: `ended-free-${crypto.randomUUID()}`,
+      }),
+    });
+    assert.equal(claimAfterEndRes.status, 409);
+    assert.equal((await claimAfterEndRes.json()).detail, 'Ticket sales have ended');
+  });
 });
