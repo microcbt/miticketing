@@ -61,6 +61,14 @@ import { ManagedEventSelector } from './ManagedEventSelector';
 import { PasswordInput } from './PasswordInput';
 const Docs = lazy(() => import('./Docs').then(m => ({ default: m.Docs })));
 import { GoogleButton, GoogleReturn, PasswordRecovery } from './AuthRecovery';
+import {
+  PASSWORD_MIN_LENGTH,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  extractAuthErrorMessage,
+  getPasswordValidationError,
+  getUsernameValidationError,
+} from './authValidation';
 import { useRevealFocus } from './RevealFocus';
 import { archiveItem, usePersonalArchive } from './PersonalHistory';
 import { TICKET_STATE, ticketState } from './tickets';
@@ -131,19 +139,26 @@ function Auth({ initialMode = 'login', onLogin }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    setBusy(true); setError(''); setMessage('');
+    setError(''); setMessage('');
+    if (mode === 'register') {
+      const passwordErr = getPasswordValidationError(password);
+      if (passwordErr) { setError(passwordErr); return; }
+      const usernameErr = getUsernameValidationError(username);
+      if (usernameErr) { setError(usernameErr); return; }
+      if (!name.trim()) { setError('Display name is required.'); return; }
+    }
+    setBusy(true);
     try {
       const endpoint = mode === 'login' ? '/auth/login' : mode === 'register' ? '/auth/register' : '/auth/verification/resend';
-      const body = mode === 'login' ? { email, password } : mode === 'register' ? { email, password, username, display_name: name } : { email };
+      const body = mode === 'login'
+        ? { email, password }
+        : mode === 'register'
+          ? { email, password, username: username.trim(), display_name: name.trim() }
+          : { email };
       const response = await fetch(`${API}${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
-        throw new Error(
-          response.status === 401 ? 'Invalid email or password.' :
-          response.status === 409 ? 'Email or username is already registered.' :
-          response.status === 503 ? (data?.detail || 'Verification email could not be sent. Please try again.') :
-          data?.detail || 'Unable to complete request.'
-        );
+        throw new Error(extractAuthErrorMessage(response.status, data, 'Unable to complete request.'));
       }
       const data = await response.json();
       if (mode === 'login') onLogin(data);
@@ -184,17 +199,18 @@ function Auth({ initialMode = 'login', onLogin }) {
             <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
           </label>
           {mode !== 'resend' && (
-            <PasswordInput key={mode} required minLength={mode === 'login' ? 1 : 12} maxLength={72} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} aria-describedby={error ? 'auth-result' : undefined} placeholder={mode === 'login' ? 'Your password' : 'At least 12 characters'} />
+            <PasswordInput key={mode} required minLength={mode === 'login' ? 1 : PASSWORD_MIN_LENGTH} maxLength={72} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} aria-describedby={error ? 'auth-result' : undefined} placeholder={mode === 'login' ? 'Your password' : `At least ${PASSWORD_MIN_LENGTH} characters`} />
           )}
           {mode === 'register' && (
             <div className="form-row">
               <label>
                 <span className="label-text">Username</span>
-                <input required minLength={3} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} placeholder="yourhandle" />
+                <input required minLength={USERNAME_MIN_LENGTH} maxLength={USERNAME_MAX_LENGTH} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} aria-describedby={error ? 'auth-result username-format-hint' : 'username-format-hint'} placeholder="yourhandle" />
+                <small id="username-format-hint">Letters, numbers, underscores (_), or hyphens (-), min. 3 characters.</small>
               </label>
               <label>
                 <span className="label-text">Display name</span>
-                <input required autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Your Name" />
+                <input required maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Your Name" />
               </label>
             </div>
           )}

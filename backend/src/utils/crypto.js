@@ -13,8 +13,8 @@ export class InvalidTokenError extends Error {
 }
 
 export function validatePasswordStrength(password) {
-  if (typeof password !== 'string' || password.length < 12) {
-    throw new Error('Password must contain at least 12 characters');
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new Error('Password must contain at least 8 characters');
   }
   if (Buffer.byteLength(password, 'utf8') > 72) {
     throw new Error('Password must not exceed 72 UTF-8 bytes');

@@ -91,6 +91,22 @@ export async function register(req, res) {
   const now = new Date();
 
   const tokenPayload = await db.transaction(async (conn) => {
+    const existingEmail = await conn.queryOne(
+      `SELECT id FROM users WHERE LOWER(email) = ?`,
+      [email]
+    );
+    if (existingEmail) {
+      throw new HttpError(409, 'This email address is already registered. Try signing in instead.');
+    }
+
+    const existingUsername = await conn.queryOne(
+      `SELECT id FROM profiles WHERE LOWER(username) = ?`,
+      [username]
+    );
+    if (existingUsername) {
+      throw new HttpError(409, 'This username is already in use. Please choose another username.');
+    }
+
     try {
       await conn.execute(
         `INSERT INTO users (id, email, password_hash, role, is_active, created_at, updated_at)
@@ -104,7 +120,20 @@ export async function register(req, res) {
       );
     } catch (err) {
       if (isUniqueConstraintError(err)) {
-        throw new HttpError(409, 'Email or username is already registered');
+        const msg = String(err?.message || '').toLowerCase();
+        if (msg.includes('username') || msg.includes('profiles')) {
+          throw new HttpError(
+            409,
+            'This username is already in use. Please choose another username.'
+          );
+        }
+        if (msg.includes('email') || msg.includes('users')) {
+          throw new HttpError(
+            409,
+            'This email address is already registered. Try signing in instead.'
+          );
+        }
+        throw new HttpError(409, 'Email or username is already registered.');
       }
       throw err;
     }

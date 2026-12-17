@@ -71,14 +71,14 @@ describe('M2a Auth & Google OIDC API', () => {
     }
   });
 
-  it('registers user, validates password 12..72B, redacts auth 422 details, and rolls back on email failure', async () => {
-    // 1. Validation error redacts input/ctx on /api/v1/auth/*
+  it('registers user, validates password 8..72B & username rules, redacts auth 422 details, and rolls back on email failure', async () => {
+    // 1. Validation error (< 8 chars) redacts input/ctx on /api/v1/auth/*
     const shortRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'short@example.com',
-        password: 'short-pw',
+        password: 'short7!',
         username: 'shortuser',
         display_name: 'Short User',
       }),
@@ -86,6 +86,7 @@ describe('M2a Auth & Google OIDC API', () => {
     assert.equal(shortRes.status, 422);
     const shortBody = await shortRes.json();
     assert.equal(shortBody.error.code, 'validation_error');
+    assert.match(shortBody.error.details[0].msg, /at least 8 characters/i);
     for (const d of shortBody.error.details) {
       assert.equal('input' in d, false);
       assert.equal('ctx' in d, false);
@@ -97,7 +98,7 @@ describe('M2a Auth & Google OIDC API', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'dbl@example.com',
-        password: 'short-pw',
+        password: 'short7!',
         username: 'dbluser',
         display_name: 'Dbl User',
       }),
@@ -151,14 +152,14 @@ describe('M2a Auth & Google OIDC API', () => {
     assert.equal(rolledBackUser, null);
     app.locals.emailSender = emailSender;
 
-    // 4. Successful registration returns 201 TokenResponse and sends verification token
+    // 4. Successful registration (including exact 8-char password) returns 201 TokenResponse and sends verification token
     emailSender.clear();
     const regRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'Alice@Example.com',
-        password: 'ValidPassword!2026',
+        password: 'Pass8Chr',
         username: 'Alice_One',
         display_name: 'Alice One',
       }),
@@ -175,7 +176,7 @@ describe('M2a Auth & Google OIDC API', () => {
     const verificationToken = emailSender.messages[0].token;
     assert.ok(verificationToken);
 
-    // 5. Duplicate registration returns 409
+    // 5. Duplicate email vs duplicate username return distinct 409 messages
     const dupRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -187,6 +188,65 @@ describe('M2a Auth & Google OIDC API', () => {
       }),
     });
     assert.equal(dupRes.status, 409);
+    const dupEmailBody = await dupRes.json();
+    assert.match(dupEmailBody.detail, /email address is already registered/i);
+
+    const dupUsernameRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'fresh-alice@example.com',
+        password: 'ValidPassword!2026',
+        username: 'alice_one',
+        display_name: 'Fresh Alice',
+      }),
+    });
+    assert.equal(dupUsernameRes.status, 409);
+    const dupUsernameBody = await dupUsernameRes.json();
+    assert.match(dupUsernameBody.detail, /username is already in use/i);
+
+    // 5b. Username format, minimum length, and sensitive/reserved word validations return clear 422 messages
+    rateLimiters.authRateLimiter.reset();
+    for (const [badUsername, expectedPattern] of [
+      ['ab', /at least 3 characters/i],
+      ['john.doe', /only contain letters, numbers, underscores/i],
+      ['john doe', /only contain letters, numbers, underscores/i],
+      ['_johndoe', /must start with a letter or number/i],
+      ['admin', /reserved/i],
+      ['miticketing_official', /reserved/i],
+      ['bad_fuck_user', /sensitive or restricted word/i],
+      ['scam2026', /sensitive or restricted word/i],
+    ]) {
+      rateLimiters.authRateLimiter.reset();
+      const badRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'check@example.com',
+          password: 'ValidPassword!8',
+          username: badUsername,
+          display_name: 'Check User',
+        }),
+      });
+      assert.equal(badRes.status, 422, `Expected 422 for username "${badUsername}"`);
+      const badBody = await badRes.json();
+      assert.match(badBody.error.details[0].msg, expectedPattern);
+    }
+
+    // Normal names with embedded substrings (e.g. hassan, dickson) remain permitted
+    rateLimiters.authRateLimiter.reset();
+    const validNameRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'hassan@example.com',
+        password: 'ValidPassword!8',
+        username: 'hassan_dickson',
+        display_name: 'Hassan Dickson',
+      }),
+    });
+    assert.equal(validNameRes.status, 201);
+    rateLimiters.authRateLimiter.reset();
 
     // 6. Verify email -> 204, replay -> 400
     const verifyRes = await fetch(`${baseUrl}/api/v1/auth/verify-email`, {
@@ -422,7 +482,38 @@ describe('M2a Auth & Google OIDC API', () => {
     assert.equal(completeRes.status, 200);
     const completeBody = await completeRes.json();
     assert.equal(completeBody.user.email, 'googleuser@example.com');
+    assert.equal(completeBody.user.username, 'googleuser');
     assert.equal(completeBody.user.is_email_verified, true);
+
+    // Second new Google user with same email first name gets email first name + 3 random digits (0-9)
+    rateLimiters.authRateLimiter.reset();
+    nextGoogleClaims = {
+      sub: 'google-sub-collision-user',
+      email: 'googleuser.okafor@otherdomain.com',
+      name: 'Google User Two',
+    };
+    const verifierCollision = 'c'.repeat(43);
+    const challengeCollision = googleIdentityService.challenge(verifierCollision);
+    const startCollision = await fetch(
+      `${baseUrl}/api/v1/auth/google/start?handoff_challenge=${challengeCollision}`,
+      { redirect: 'manual' }
+    );
+    const stateCollision = new URL(startCollision.headers.get('location')).searchParams.get('state');
+    const cookieCollision = startCollision.headers.get('set-cookie').split(';')[0];
+    const cbCollision = await fetch(
+      `${baseUrl}/api/v1/auth/google/callback?state=${encodeURIComponent(stateCollision)}&code=auth-code-collision`,
+      { headers: { Cookie: cookieCollision }, redirect: 'manual' }
+    );
+    const grantCollision = new URLSearchParams(cbCollision.headers.get('location').split('#')[1]).get('grant');
+    const completeCollision = await fetch(`${baseUrl}/api/v1/auth/google/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant: grantCollision, verifier: verifierCollision }),
+    });
+    assert.equal(completeCollision.status, 200);
+    const collisionBody = await completeCollision.json();
+    assert.match(collisionBody.user.username, /^googleuser[0-9]{3}$/);
+    rateLimiters.authRateLimiter.reset();
 
     // Account linking to existing password-backed local user requires password confirmation
     const localId = crypto.randomUUID();

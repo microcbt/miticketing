@@ -6,39 +6,38 @@ import { requireAuth } from '../middleware/auth.middleware.js';
 import { authRateLimit } from '../middleware/rateLimit.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { asyncHandler } from '../utils/http.js';
+import { usernameSchema } from '../utils/username.js';
 
 const router = Router();
 
 const passwordValueSchema = z
-  .string()
-  .min(12, 'String should have at least 12 characters')
-  .max(72, 'String should have at most 72 characters')
+  .string({ required_error: 'Password is required.' })
+  .min(8, 'Password must be at least 8 characters long.')
+  .max(72, 'Password must be 72 characters or fewer.')
   .superRefine((val, ctx) => {
     if (Buffer.byteLength(val, 'utf8') > 72) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Password must not exceed 72 UTF-8 bytes',
+        message: 'Password must not exceed 72 UTF-8 bytes.',
       });
     }
   });
 
 const normalizedEmailSchema = z
-  .string()
+  .string({ required_error: 'Email address is required.' })
   .trim()
-  .email('Invalid email address')
+  .email('Please enter a valid email address.')
   .transform((v) => v.toLowerCase());
 
 const registerBodySchema = z.object({
   email: normalizedEmailSchema,
   password: passwordValueSchema,
-  username: z
-    .string()
+  username: usernameSchema,
+  display_name: z
+    .string({ required_error: 'Display name is required.' })
     .trim()
-    .min(3)
-    .max(50)
-    .regex(/^[A-Za-z0-9_-]+$/, 'Username may contain only letters, numbers, underscores, and hyphens')
-    .transform((v) => v.toLowerCase()),
-  display_name: z.string().min(1).max(120),
+    .min(1, 'Display name is required.')
+    .max(120, 'Display name must be 120 characters or fewer.'),
 });
 
 const loginBodySchema = z.object({

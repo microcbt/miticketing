@@ -21,7 +21,14 @@ async function authPost(path, body) {
   try {
     const response = await fetch(`${API_BASE}/auth/${path}`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = response.status === 204 ? null : await response.json().catch(() => null);
-    if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : 'Unable to complete this request. Check your input and try again.');
+    if (!response.ok) {
+      const detail = typeof data?.detail === 'string' && data.detail.trim()
+        ? data.detail
+        : typeof data?.error?.details?.[0]?.msg === 'string' && data.error.details[0].msg.trim()
+          ? data.error.details[0].msg
+          : 'Unable to complete this request. Check your input and try again.';
+      throw new Error(detail);
+    }
     return data;
   } finally { window.clearTimeout(timeout); }
 }
@@ -61,7 +68,7 @@ export function PasswordRecovery({ reset = false }) {
   useEffect(() => { if (reset) window.history.replaceState(null, '', '/reset-password'); }, [reset]);
   return <main className="auth"><section className="panel" aria-labelledby="recovery-title">
     <h1 id="recovery-title">{reset ? 'Reset password' : 'Forgot password?'}</h1>
-    <p>{reset ? 'Choose a new password with at least 12 characters (maximum 72 UTF-8 bytes).' : 'Enter your email to request password reset instructions.'}</p>
+    <p>{reset ? 'Choose a new password with at least 8 characters (maximum 72 UTF-8 bytes).' : 'Enter your email to request password reset instructions.'}</p>
     {(error || success) && <p id="recovery-result" role={error ? 'alert' : 'status'}>{error || success}</p>}
     {!success && <form onSubmit={async event => {
       event.preventDefault(); setError('');
@@ -76,8 +83,8 @@ export function PasswordRecovery({ reset = false }) {
       finally { setBusy(false); }
     }}>
       {reset ? <>
-        <PasswordInput label="New password" required minLength={12} maxLength={72} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} aria-describedby={error ? 'recovery-result' : undefined} />
-        <PasswordInput label="Confirm new password" required minLength={12} maxLength={72} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} aria-describedby={error ? 'recovery-result' : undefined} />
+        <PasswordInput label="New password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} aria-describedby={error ? 'recovery-result' : undefined} />
+        <PasswordInput label="Confirm new password" required minLength={8} maxLength={72} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} aria-describedby={error ? 'recovery-result' : undefined} />
       </> : <label>Email address<input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>}
       <button disabled={busy || reset && !token}>{busy ? 'Working…' : reset ? 'Reset password' : 'Send reset instructions'}</button>
     </form>}

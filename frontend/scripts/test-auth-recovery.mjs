@@ -101,10 +101,14 @@ test('reset rejects mismatched confirmation locally then clears session after su
 test('invalid/expired reset link offers recovery and missing token disables submit', async () => {
   const missing = await harness('AuthRecovery.jsx'); const tree = missing.render('PasswordRecovery', { reset: true });
   assert.match(text(tree), /invalid or has expired/); assert.equal(find(tree, e => e.type === 'button').props.disabled, true);
-  const h = await harness('AuthRecovery.jsx', '#token=expired'); h.render('PasswordRecovery', { reset: true });
+  const h = await harness('AuthRecovery.jsx', '#token=expired'); const resetTree = h.render('PasswordRecovery', { reset: true });
+  assert.equal(find(resetTree, e => e.props?.label === 'New password').props.minLength, 8);
   h.setResponse({ ok: false, status: 400, json: async () => ({ detail: 'Invalid or expired reset token' }) });
   await submit(h.render('PasswordRecovery', { reset: true }));
   assert.match(text(h.render('PasswordRecovery', { reset: true })), /Invalid or expired reset token/);
+  h.setResponse({ ok: false, status: 422, json: async () => ({ error: { code: 'validation_error', message: 'The request contains invalid data.', details: [{ loc: ['body', 'new_password'], msg: 'Password must be at least 8 characters long.' }] } }) });
+  await submit(h.render('PasswordRecovery', { reset: true }));
+  assert.match(text(h.render('PasswordRecovery', { reset: true })), /Password must be at least 8 characters long\./);
 });
 
 test('Google start stores only ephemeral proof and redirects with its SHA-256 challenge', async () => {

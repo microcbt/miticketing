@@ -58,8 +58,42 @@ export function AccountMenu({
   onInstall,
   onSignOut,
   onProfile }) {
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsidePointer = (event) => {
+      if (menuRef.current?.open && !menuRef.current.contains(event.target)) {
+        menuRef.current.open = false;
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && menuRef.current?.open) {
+        const focusInside = menuRef.current.contains(document.activeElement);
+        menuRef.current.open = false;
+        if (focusInside) {
+          menuRef.current.querySelector('summary')?.focus();
+        }
+      }
+    };
+    document.addEventListener('mousedown', handleOutsidePointer);
+    document.addEventListener('touchstart', handleOutsidePointer, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsidePointer);
+      document.removeEventListener('touchstart', handleOutsidePointer);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const runMenuAction = (action) => () => {
+    if (menuRef.current) {
+      menuRef.current.open = false;
+    }
+    action?.();
+  };
+
   return (
-    <details className="account-menu">
+    <details ref={menuRef} className="account-menu">
       <summary aria-label={`Account menu for ${user.display_name}`}>
         <span className="avatar" aria-hidden="true">{user.display_name.slice(0, 1).toUpperCase()}</span>
         <span className="account-name">{user.display_name}</span>
@@ -71,15 +105,15 @@ export function AccountMenu({
           <small>{user.email}</small>
           <span className="role-label">{user.role.replaceAll('_', ' ')}</span>
         </div>
-        <button className="menu-action" onClick={onProfile}>
+        <button className="menu-action" onClick={runMenuAction(onProfile)}>
           <span aria-hidden="true">◉</span> Profile &amp; settings
         </button>
         {installPrompt && (
-          <button className="menu-action" onClick={onInstall}>
+          <button className="menu-action" onClick={runMenuAction(onInstall)}>
             <span aria-hidden="true">⊕</span> Install MiTicketing
           </button>
         )}
-        <button className="menu-action danger" onClick={onSignOut}>
+        <button className="menu-action danger" onClick={runMenuAction(onSignOut)}>
           <span aria-hidden="true">→</span> Sign out
         </button>
       </div>

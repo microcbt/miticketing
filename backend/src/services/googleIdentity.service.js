@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
+import { isUniqueConstraintError } from '../config/db.js';
 import { env } from '../config/env.js';
 import { verifyPassword } from '../utils/crypto.js';
 import { HttpError } from '../utils/http.js';
+import { generateGoogleUsername } from '../utils/username.js';
 import { audit } from './audit.service.js';
 
 export const SUSPENDED_MESSAGE =
@@ -163,7 +165,6 @@ export async function resolveIdentity(conn, flow, password = null) {
   } else {
     const userId = crypto.randomUUID();
     const profileId = crypto.randomUUID();
-    const username = `member_${crypto.randomBytes(12).toString('hex')}`;
     const displayName = (flow.provider_name || 'Member').slice(0, 120);
 
     await conn.execute(
@@ -171,11 +172,26 @@ export async function resolveIdentity(conn, flow, password = null) {
        VALUES (?, ?, NULL, 'participant', 1, ?, ?, ?)`,
       [userId, flow.provider_email, now, now, now]
     );
-    await conn.execute(
-      `INSERT INTO profiles (id, user_id, username, display_name, interests, skills, visibility, created_at, updated_at)
-       VALUES (?, ?, ?, ?, '[]', '[]', 'public', ?, ?)`,
-      [profileId, userId, username, displayName, now, now]
-    );
+
+    let insertedProfile = false;
+    for (let attempt = 0; attempt < 5 && !insertedProfile; attempt += 1) {
+      const username = await generateGoogleUsername(conn, flow.provider_email, flow.provider_name);
+      try {
+        await conn.savepoint(`sp_google_profile_${attempt}`, async (spConn) => {
+          await spConn.execute(
+            `INSERT INTO profiles (id, user_id, username, display_name, interests, skills, visibility, created_at, updated_at)
+             VALUES (?, ?, ?, ?, '[]', '[]', 'public', ?, ?)`,
+            [profileId, userId, username, displayName, now, now]
+          );
+        });
+        insertedProfile = true;
+      } catch (err) {
+        if (!isUniqueConstraintError(err) || attempt === 4) {
+          throw err;
+        }
+      }
+    }
+
     user = await conn.queryOne(
       `SELECT id, email, password_hash, role, is_active, email_verified_at FROM users WHERE id = ?`,
       [userId]

@@ -42,6 +42,8 @@ test('desktop participant Home and Discover remain distinct', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Make your presence count.' })).toBeVisible();
   await page.locator('.account-menu summary').click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.getByRole('heading', { name: 'Make your presence count.' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
@@ -77,4 +79,32 @@ test('verification success handoff and invalid-link non-redirect behavior', asyn
   await expect(page.getByRole('button', { name: 'Sign in now' })).toBeVisible();
   await page.waitForURL('**/login', { timeout: 8_000 });
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test('registration enforces 8-char password, username format/sensitive-word rules, and clear error messages', async ({ page }) => {
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+
+  await page.getByLabel('Email address').fill('newmember@example.com');
+  await page.getByPlaceholder('At least 8 characters').fill('Pass8Chr');
+  await page.getByLabel('Display name').fill('New Member');
+
+  await page.getByLabel('Username').fill('john.doe');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('Username can only contain letters, numbers, underscores (_), and hyphens (-)');
+
+  await page.getByLabel('Username').fill('admin');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('This username is reserved');
+
+  await page.route('**/api/v1/auth/register', async route =>
+    route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ detail: 'This username is already in use. Please choose another username.' }),
+    })
+  );
+  await page.getByLabel('Username').fill('taken_handle');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('alert')).toContainText('This username is already in use. Please choose another username.');
 });
