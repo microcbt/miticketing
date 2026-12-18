@@ -1244,15 +1244,23 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
 .public-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 1rem clamp(1.25rem, 4vw, 3.25rem);
+  justify-content: center;
+  padding: .85rem clamp(1.25rem, 4vw, 3.25rem);
   background: var(--tv-surface);
   border-bottom: 1px solid var(--tv-border);
   position: sticky;
   top: 0;
   z-index: 40;
+}
+
+.public-header-inner {
+  width: 100%;
+  max-width: 75rem;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .public-main {
@@ -1265,58 +1273,92 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
 .public-brand {
   display: flex;
   align-items: center;
-  gap: .7rem;
+  gap: .65rem;
   color: #103e36;
+  min-width: 0;
 }
 
 .public-brand-mark {
-  width: 2.55rem;
-  height: 2.55rem;
-  display: grid;
-  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  display: block;
   border-radius: .7rem;
-  background: #123f36;
-  color: #f6cf58;
-  font-size: 1.75rem;
-  font-weight: 900;
-  transform: rotate(-7deg);
 }
 
-.public-brand-copy { display: grid; line-height: 1; }
-.public-brand-name { font-size: 1.3rem; font-weight: 900; letter-spacing: -.05em; }
+.public-brand-copy { display: grid; line-height: 1; min-width: 0; }
+.public-brand-name {
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: -.04em;
+  color: #9a6b00;
+  white-space: nowrap;
+}
 .public-brand-name span { color: #0d4138; }
-.public-brand-name { color: #d49a14; }
 .public-brand-tagline {
-  margin-top: .38rem;
-  font-size: .58rem;
-  font-weight: 900;
-  letter-spacing: .26em;
+  margin-top: .34rem;
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .22em;
   text-transform: uppercase;
-  color: #60776f;
+  color: #4a6159;
+  white-space: nowrap;
 }
 
-.public-nav { display: flex; align-items: center; gap: 1.6rem; }
-.public-discover-link {
+.public-nav { display: flex; align-items: center; gap: 1.5rem; }
+
+.public-nav-toggle {
+  display: none;
   min-height: auto;
-  padding: .35rem 0;
+  padding: .5rem;
   background: transparent;
-  color: #103e36;
+  color: #123f36;
+  font-size: 1.35rem;
+  line-height: 1;
+  border-radius: .55rem;
 }
-.public-discover-link:hover:not(:disabled) { background: transparent; color: #b97f00; }
+.public-nav-toggle:hover:not(:disabled) { background: var(--tv-surface-sunken); }
+
+.public-discover-link,
 .public-docs-link {
   min-height: auto;
-  padding: .35rem 0;
+  padding: .45rem 0;
   background: transparent;
+  border: 0;
   color: #103e36;
   font-size: .95rem;
+  font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
-.public-docs-link:hover { background: transparent; color: #b97f00; }
-.public-sign-in, .public-sign-in:hover:not(:disabled) {
-  padding: .78rem 1.2rem;
-  border-radius: .65rem;
+.public-discover-link:hover:not(:disabled),
+.public-docs-link:hover { background: transparent; color: #9a6b00; }
+
+.public-sign-in {
+  min-height: auto;
+  padding: .55rem .25rem;
+  background: transparent;
+  color: #0d4138;
+  font-size: .95rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.public-sign-in:hover:not(:disabled) {
+  background: transparent;
+  color: #0d4138;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.public-create-account,
+.public-create-account:hover:not(:disabled) {
+  min-height: 2.5rem;
+  padding: .62rem 1.15rem;
+  border-radius: .6rem;
   background: #123f36;
   color: #fff;
+  font-size: .9rem;
+  white-space: nowrap;
 }
 
 .public-hero {
@@ -1761,16 +1803,49 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
 /* Small phones (~320px–650px). Everything here exists to stop a wide child —
    a QR image, a long code, a row of share buttons — from pushing the page
    sideways, which is the one failure a narrow screen cannot recover from. */
+/* Public header collapses into a menu below 700px. */
+@media (max-width: 700px) {
+  .public-header { padding: .65rem .75rem; }
+  .public-nav-toggle { display: inline-flex; }
+  .public-nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .15rem;
+    padding: .4rem .75rem .9rem;
+    background: var(--tv-surface);
+    border-bottom: 1px solid var(--tv-border);
+    box-shadow: 0 14px 26px rgba(16, 62, 54, .14);
+  }
+  .public-nav.is-open { display: flex; }
+  .public-discover-link,
+  .public-docs-link,
+  .public-sign-in {
+    width: 100%;
+    padding: .7rem .5rem;
+    font-size: 1rem;
+    text-align: left;
+    justify-content: flex-start;
+  }
+  .public-create-account,
+  .public-create-account:hover:not(:disabled) {
+    width: 100%;
+    margin-top: .35rem;
+    min-height: 2.75rem;
+    font-size: .95rem;
+  }
+}
+
 @media(max-width:650px) {
   .app-main { padding: 1rem .75rem 5.5rem; }
-  .public-header { padding: .6rem .75rem; }
   .public-main { padding: 0; }
-  .public-brand-mark { width: 2.15rem; height: 2.15rem; font-size: 1.4rem; }
-  .public-brand-name { font-size: 1.05rem; }
-  .public-brand-tagline { font-size: .45rem; }
-  .public-nav { gap: .5rem; }
-  .public-discover-link { display: none; }
-  .public-sign-in, .public-sign-in:hover:not(:disabled) { padding: .58rem .7rem; font-size: .72rem; }
+  .public-brand-mark { width: 2.25rem; height: 2.25rem; }
+  .public-brand-name { font-size: 1.1rem; }
+  .public-brand-tagline { font-size: .58rem; }
   .public-hero {
     min-height: auto;
     grid-template-columns: 1fr;
@@ -1827,5 +1902,7 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
 
 @media (max-width: 420px) {
   .brand-tagline { display: none; }
+  .public-brand-name { font-size: 1.05rem; }
+  .public-brand-tagline { font-size: .52rem; letter-spacing: .18em; }
 }
 

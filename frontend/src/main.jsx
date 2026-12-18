@@ -786,27 +786,52 @@ const RIPPLES = [
 
 function PublicShell({ children, onSignIn, minimal = false }) {
   const navigate = useNavigate();
+  const [navOpen, setNavOpen] = useState(false);
+  const closeNav = () => setNavOpen(false);
   const discover = () => {
+    closeNav();
     const el = document.getElementById('public-discovery');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
     else navigate('/discover');
+  };
+  const goDocs = (event) => {
+    event.preventDefault();
+    closeNav();
+    navigate('/docs');
+  };
+  const signIn = () => {
+    closeNav();
+    onSignIn();
   };
 
   return (
     <div className="public-shell">
       <header className="public-header">
-        <div className="public-brand" aria-label="MiTicketing — Every Ripple Counts." style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>
-          <span className="public-brand-mark" aria-hidden="true">◎</span>
-          <span className="public-brand-copy">
-            <span className="public-brand-name"><span>Mi</span>Ticketing</span>
-            <span className="public-brand-tagline">Every Ripple Counts.</span>
-          </span>
+        <div className="public-header-inner">
+          <div className="public-brand" aria-label="MiTicketing — Every Ripple Counts." style={{ cursor: 'pointer' }} onClick={() => { closeNav(); navigate('/'); }}>
+            <img className="public-brand-mark" src="/miticketing-icon-v1-192.png" alt="" width="40" height="40" />
+            <span className="public-brand-copy">
+              <span className="public-brand-name"><span>Mi</span>Ticketing</span>
+              <span className="public-brand-tagline">Every Ripple Counts.</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="public-nav-toggle"
+            aria-expanded={navOpen}
+            aria-controls="public-nav"
+            aria-label={navOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{navOpen ? '✕' : '☰'}</span>
+          </button>
+          <nav id="public-nav" className={navOpen ? 'public-nav is-open' : 'public-nav'} aria-label="Public navigation">
+            <button type="button" className="public-discover-link" onClick={discover}>Discover</button>
+            <a className="public-docs-link" href={DOCUMENTATION_URL} onClick={goDocs}>Docs</a>
+            <button type="button" className="public-sign-in" onClick={signIn}>Sign in</button>
+            <button type="button" className="public-create-account" onClick={signIn}>Create account</button>
+          </nav>
         </div>
-        <nav className="public-nav" aria-label="Public navigation">
-          <button className="public-discover-link" onClick={discover}>Discover</button>
-          <a className="public-docs-link" href={DOCUMENTATION_URL} onClick={(event) => { event.preventDefault(); navigate('/docs'); }}>Docs</a>
-          <button className="public-sign-in" onClick={onSignIn}>Sign in / Create account</button>
-        </nav>
       </header>
       <main id="main" className="public-main">
         {minimal ? children : (
