@@ -560,13 +560,10 @@ tbody tr:hover { background: var(--tv-surface-sunken); }
 .auth-brand-logo {
   width: 2rem;
   height: 2rem;
-  background: var(--tv-ink);
+  flex: none;
+  display: block;
   border-radius: var(--tv-radius-sm);
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-weight: 900;
-  font-size: .9rem;
+  object-fit: contain;
 }
 
 .auth-brand-name {

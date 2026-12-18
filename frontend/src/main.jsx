@@ -184,7 +184,7 @@ function Auth({ initialMode = 'login', onLogin }) {
     <main className="auth">
       <section className="panel" aria-labelledby="auth-title">
         <div className="auth-brand">
-          <div className="auth-brand-logo" aria-hidden="true">MI</div>
+          <img className="auth-brand-logo" src="/miticketing-icon-v1-192.png" alt="" width="32" height="32" />
           <span className="auth-brand-name">MiTicketing</span>
         </div>
         <h1 id="auth-title">{titles[mode]}</h1>
@@ -275,7 +275,7 @@ function Verification() {
     <main className="auth">
       <section className="panel" aria-labelledby="verify-title">
         <div className="auth-brand">
-          <div className="auth-brand-logo" aria-hidden="true">MI</div>
+          <img className="auth-brand-logo" src="/miticketing-icon-v1-192.png" alt="" width="32" height="32" />
           <span className="auth-brand-name">MiTicketing</span>
         </div>
         {state === 'checking' && <p role="status">Verifying your email address…</p>}
