@@ -803,6 +803,10 @@ function PublicShell({ children, onSignIn, minimal = false }) {
     closeNav();
     onSignIn();
   };
+  const register = () => {
+    closeNav();
+    navigate('/register');
+  };
 
   return (
     <div className="public-shell">
@@ -829,7 +833,7 @@ function PublicShell({ children, onSignIn, minimal = false }) {
             <button type="button" className="public-discover-link" onClick={discover}>Discover</button>
             <a className="public-docs-link" href={DOCUMENTATION_URL} onClick={goDocs}>Docs</a>
             <button type="button" className="public-sign-in" onClick={signIn}>Sign in</button>
-            <button type="button" className="public-create-account" onClick={signIn}>Create account</button>
+            <button type="button" className="public-create-account" onClick={register}>Create account</button>
           </nav>
         </div>
       </header>
