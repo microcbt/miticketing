@@ -484,7 +484,7 @@ function TicketTypeOption({ type, disabled, busy, onAcquire, onRelease }) {
 /* ── Events discovery view ───────────────────────────────── */
 function EventsView({
   events, loading, error, query, setQuery, selected, setSelected,
-  types, typesError, purchase, purchaseError, purchasingTypeId, acquire, onRetry, offset, setOffset,
+  types, typesLoading, typesError, purchase, purchaseError, purchasingTypeId, acquire, onRetry, offset, setOffset,
   issued, onOpenTicket, canBuy, onSignIn, onReleaseReservation, releaseStatus,
   filters, setFilters, onOpenEvent, onNavigate, onOpenOrganiser,
 }) {
@@ -542,7 +542,8 @@ function EventsView({
             <div className="panel">
               <h2 style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Get tickets</h2>
               {typesError && <p role="alert" className="error">{typesError}</p>}
-              {!typesError && !types.length && <p role="status" className="text-muted text-sm">Loading ticket options…</p>}
+              {typesLoading && !typesError && <p role="status" className="text-muted text-sm">Loading ticket options…</p>}
+              {!typesLoading && !typesError && !types.length && <p className="text-muted text-sm">No ticket options are available for this event yet.</p>}
               {purchase && <p role="status" className="success-msg" style={{ marginBottom: '1rem' }}>{purchase}</p>}
               {releaseStatus && <p role="status" className="success-msg" style={{ marginBottom: '1rem' }}>{releaseStatus}</p>}
               {purchaseError && <p role="alert" className="error" style={{ marginBottom: '1rem' }}>{purchaseError}</p>}
@@ -945,6 +946,7 @@ function AppRoutes() {
   const [promotedOpportunityId, setPromotedOpportunityId] = useState();
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [types, setTypes] = useState([]);
+  const [typesLoading, setTypesLoading] = useState(false);
   const [typesError, setTypesError] = useState('');
   const [purchase, setPurchase] = useState('');
   const [purchaseError, setPurchaseError] = useState('');
@@ -1110,10 +1112,11 @@ function AppRoutes() {
 
   useEffect(() => {
     if (!selectedEvent) return;
-    setTypes([]); setTypesError(''); setIssued([]); setReleaseStatus('');
+    setTypes([]); setTypesLoading(true); setTypesError(''); setIssued([]); setReleaseStatus('');
     apiJson(`events/${selectedEvent.id}/ticket-types`, {}, getLiveToken() ?? session?.access_token)
       .then(setTypes)
-      .catch((e) => setTypesError(e.message));
+      .catch((e) => setTypesError(e.message))
+      .finally(() => setTypesLoading(false));
   }, [selectedEvent?.id, session?.access_token]);
 
   const signIn = (data) => {
@@ -1242,7 +1245,7 @@ function AppRoutes() {
         }}
         query={query} setQuery={value => { setQuery(value); setEventOffset(0); }} offset={eventOffset} setOffset={setEventOffset}
         selected={overrideSelected} setSelected={activeSetSelected}
-        types={types} typesError={typesError}
+        types={types} typesLoading={typesLoading} typesError={typesError}
         purchase={session ? purchase : ''} purchaseError={session ? purchaseError : ''}
         purchasingTypeId={session ? purchasingTypeId : ''} acquire={session ? acquire : () => {}}
         onRetry={loadEvents}

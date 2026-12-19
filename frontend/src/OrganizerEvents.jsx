@@ -631,10 +631,10 @@ setFormSeed({
               placeholder="e.g. Enugu"
             />
           </label>
-
-<NigeriaLocation region={form.venue_region} lga={form.venue_lga} onChange={(region, lga) => setForm({ ...form, venue_region: region, venue_lga: lga })} />
           {(['latitude', 'longitude']).map(key => <label key={key}>Venue {key} (optional)<input type="number" step="any" min={key === 'latitude' ? -90 : -180} max={key === 'latitude' ? 90 : 180} value={form[`venue_${key}`]} onChange={e => setForm({ ...form, [`venue_${key}`]: e.target.value })} /></label>)}
         </div>
+
+        <NigeriaLocation region={form.venue_region} lga={form.venue_lga} onChange={(region, lga) => setForm({ ...form, venue_region: region, venue_lga: lga })} />
       </>
     )}
   </>
