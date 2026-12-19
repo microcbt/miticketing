@@ -227,7 +227,6 @@ function Auth({ initialMode = 'login', onLogin }) {
           {mode === 'login' && (
             <>
               <button className="link" onClick={() => switchMode('register')}>Don't have an account? Create one</button>
-              <button className="link" onClick={() => switchMode('resend')}>Resend verification email</button>
               <a href="/forgot-password" onClick={(e) => { e.preventDefault(); navigate('/forgot-password'); }}>Forgot password?</a>
             </>
           )}

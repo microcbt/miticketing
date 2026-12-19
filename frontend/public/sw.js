@@ -1,4 +1,4 @@
-const CACHE = 'miticketing-shell-v9';
+const CACHE = 'miticketing-shell-v10';
 const CACHE_PREFIX = 'miticketing-shell-';
 const LEGACY_CACHE_PREFIXES = ['tickvendor-shell-', 'tickeven-shell-'];
 
