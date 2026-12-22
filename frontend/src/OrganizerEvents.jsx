@@ -8,6 +8,7 @@ import './management.css';
 import { OrganizerAttendanceConfig } from './OrganizerAttendanceConfig';
 import { OrganizerEntitlements } from './OrganizerEntitlements';
 import { apiJson, ApiError, getLiveToken } from './api';
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from './analytics';
 import { EmptyState } from './AppShell';
 import { EventCover } from './EventCover';
 import { EventCoverEditor } from './EventCoverEditor';
@@ -307,6 +308,18 @@ export function OrganizerEvents({ token, communityId }) {
                   country_code: 'NG', lga: form.venue_lga || null,
                   latitude: form.venue_latitude === '' ? null : Number(form.venue_latitude), longitude: form.venue_longitude === '' ? null : Number(form.venue_longitude) } }) }) }, liveToken());
       setMessage(`Event "${data.title}" created.`);
+      trackAnalyticsEvent(ANALYTICS_EVENTS.EVENT_CREATED, {
+        event_id: data.id ?? null,
+        community_id: community.id,
+        category: form.category,
+      });
+      if (events.length === 0) {
+        trackAnalyticsEvent(ANALYTICS_EVENTS.ORGANISER_REGISTERED, {
+          event_id: data.id ?? null,
+          community_id: community.id,
+          trigger: 'first_event_created',
+        });
+      }
       await draft.clear();
       setShowForm(false);
       await load();

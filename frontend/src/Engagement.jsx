@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiJson } from './api';
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from './analytics';
 
 export function Engagement({ token, communityId, review = false, superAdmin = false }) {
   const [community, setCommunity] = useState(communityId || '');
@@ -68,7 +69,15 @@ export function Engagement({ token, communityId, review = false, superAdmin = fa
         const body = kind === 'contributions'
           ? { cycle_id: fields.get('cycle_id'), contribution_type: type, purpose: fields.get('description'), occurred_at: date, event_id: relatedEventId, ...(type === 'monetary' ? { amount: fields.get('amount'), currency: fields.get('currency') } : {}) }
           : { activity_type: type, dimension: fields.get('dimension'), description: fields.get('description'), occurred_at: date, event_id: relatedEventId };
-        if (await send(kind, { ...body, submission_key: submissionKey })) { form.reset(); setSubmissionKey(crypto.randomUUID()); }
+        if (await send(kind, { ...body, submission_key: submissionKey })) {
+          if (kind === 'contributions') {
+            trackAnalyticsEvent(ANALYTICS_EVENTS.CONTRIBUTION_RECORDED, {
+              community_id: community,
+              cycle_id: body.cycle_id ?? null,
+            });
+          }
+          form.reset(); setSubmissionKey(crypto.randomUUID());
+        }
       }}>
         <h3>Record {kind === 'contributions' ? 'a contribution' : 'an activity (e.g. event volunteering or training)'}</h3>
         {kind === 'contributions' ? (

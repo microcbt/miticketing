@@ -13,6 +13,7 @@
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "leaflet": "^1.9.4",
+    "posthog-js": "^1.467.3",
     "qrcode": "^1.5.4",
     "react": "latest",
     "react-dom": "latest",

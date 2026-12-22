@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiJson, ApiError } from './api';
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from './analytics';
 
 export function PaymentReturn({ token, paymentId, providerReference }) {
   const [state, setState] = useState('checking');
@@ -9,6 +10,8 @@ export function PaymentReturn({ token, paymentId, providerReference }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [available, setAvailable] = useState(null);
+  const trackedPurchase = useRef(false);
+  const trackedCancellation = useRef(false);
 
   const check = () => {
     const request = providerReference && !resolvedPaymentId
@@ -23,6 +26,25 @@ export function PaymentReturn({ token, paymentId, providerReference }) {
       .then(data => {
         setDetails(data);
         if (data.payment_id) setResolvedPaymentId(data.payment_id);
+        const succeeded = data.status === 'success' || data.status === 'successful';
+        if (succeeded && !trackedPurchase.current) {
+          trackedPurchase.current = true;
+          trackAnalyticsEvent(ANALYTICS_EVENTS.TICKET_PURCHASED, {
+            payment_id: data.payment_id ?? null,
+            order_id: data.order_id ?? null,
+            provider_reference: data.provider_reference ?? providerReference ?? null,
+            kind: 'paid',
+          });
+        }
+        if (data.status === 'cancelled' && !trackedCancellation.current) {
+          trackedCancellation.current = true;
+          trackAnalyticsEvent(ANALYTICS_EVENTS.TICKET_CANCELLED, {
+            payment_id: data.payment_id ?? resolvedPaymentId ?? null,
+            provider_reference: data.provider_reference ?? providerReference ?? null,
+            order_id: data.order_id ?? null,
+            reason: 'provider_cancelled',
+          });
+        }
         setState(
           data.status === 'success' || data.status === 'successful' ? 'successful' :
           // A released reservation is a finished story of its own, not a payment still to come.
@@ -66,6 +88,15 @@ export function PaymentReturn({ token, paymentId, providerReference }) {
         return;
       }
       setState('cancelled');
+      if (!trackedCancellation.current) {
+        trackedCancellation.current = true;
+        trackAnalyticsEvent(ANALYTICS_EVENTS.TICKET_CANCELLED, {
+          payment_id: resolvedPaymentId ?? null,
+          provider_reference: providerReference ?? null,
+          event_id: result.event_id ?? null,
+          reason: 'checkout_released',
+        });
+      }
       // Those tickets went back on sale, so the event's remaining availability has changed.
       if (result.event_id) {
         apiJson(`events/${result.event_id}/ticket-types`, {}, token)

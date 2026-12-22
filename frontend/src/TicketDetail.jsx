@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { apiJson, ApiError, getLiveToken } from './api';
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from './analytics';
 import { currentPosition, LocationFailure } from './geolocation';
 import {
   formatDuration,
@@ -154,6 +155,11 @@ export function TicketDetail({ ticketId, token, onBack, onWalletChanged }) {
       setNotice(state.pending_review
         ? 'Your location was recorded and sent to the organizer for manual verification.'
         : 'You are checked in. Your attendance is recorded.');
+      trackAnalyticsEvent(ANALYTICS_EVENTS.PARTICIPANT_CHECKED_IN, {
+        event_id: detail.ticket.event_id,
+        ticket_id: ticketId,
+        channel: 'self',
+      });
       await load();
       onWalletChanged();
     } catch (cause) {

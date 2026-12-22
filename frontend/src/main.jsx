@@ -12,6 +12,7 @@ import {
 } from 'react-router-dom';
 import { fetchWithRetry } from './fetchWithRetry';
 import { API_BASE, ApiError, apiJson, addAuthListener, persistSession, endSession, getLiveToken, getLiveUserId } from './api';
+import { ANALYTICS_EVENTS, initAnalytics, identifyAnalytics, resetAnalytics, trackAnalyticsEvent, trackAnalyticsPageView } from './analytics';
 const Notifications = lazy(() => import('./Notifications').then(m => ({ default: m.Notifications })));
 const Communities = lazy(() => import('./Communities').then(m => ({ default: m.Communities })));
 const OrganizerDashboard = lazy(() => import('./OrganizerDashboard').then(m => ({ default: m.OrganizerDashboard })));
@@ -920,6 +921,13 @@ function AppRoutes() {
   });
 
   useEffect(() => {
+    if (session?.user) identifyAnalytics(session.user);
+    else resetAnalytics();
+  }, [session?.user?.id]);
+
+  useEffect(() => { trackAnalyticsPageView(location.pathname); }, [location.pathname]);
+
+  useEffect(() => {
     return addAuthListener(updated => {
       setSession(updated);
       if (!updated) {
@@ -1165,6 +1173,14 @@ function AppRoutes() {
         const wallet = await loadWallet();
         const mine = wallet.filter(ticket => ticket.order_id === order.id);
         setIssued(mine.length ? mine : wallet.filter(ticket => ticket.ticket_type_id === type.id));
+        trackAnalyticsEvent(ANALYTICS_EVENTS.TICKET_PURCHASED, {
+          event_id: selectedEvent?.id ?? null,
+          ticket_type_id: type.id,
+          quantity,
+          amount: 0,
+          currency: 'NGN',
+          kind: 'free',
+        });
         setPurchase(mine.length > 1
           ? `${mine.length} tickets confirmed. Each one is listed below and in My Tickets.`
           : 'Ticket confirmed! Open My Tickets to view your QR code.');
@@ -1212,6 +1228,13 @@ function AppRoutes() {
       setReleaseStatus(result.released
         ? 'Pending purchase cancelled. Those tickets are back on sale.'
         : 'That reservation is no longer pending, so nothing needed releasing.');
+      if (result.released) {
+        trackAnalyticsEvent(ANALYTICS_EVENTS.TICKET_CANCELLED, {
+          event_id: selectedEvent.id,
+          order_id: orderId,
+          reason: 'pending_reservation_released',
+        });
+      }
     } catch (err) {
       setPurchaseError(err instanceof ApiError
         ? err.message
@@ -1674,5 +1697,7 @@ function App() {
     </BrowserRouter>
   );
 }
+
+initAnalytics();
 
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);

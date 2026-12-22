@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiJson, ApiError, getLiveToken } from './api';
+import { ANALYTICS_EVENTS, trackAnalyticsEvent } from './analytics';
 import { EmptyState } from './AppShell';
 import { currentPosition } from './geolocation';
 
@@ -55,6 +56,11 @@ export function Attendance({ token, tickets }) {
         .then(data => {
           setAttendanceStatus(data.status);
           setCheckInStatus(`Check-in recorded. Status: ${data.status}`);
+          trackAnalyticsEvent(ANALYTICS_EVENTS.PARTICIPANT_CHECKED_IN, {
+            event_id: ticket.event_id,
+            ticket_id: ticket.id,
+            channel: 'self',
+          });
           loadCandidates();
         })
         .catch((e) => setError(e instanceof ApiError ? e.message : e.message))
